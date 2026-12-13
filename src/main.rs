@@ -463,6 +463,59 @@ fn parse_annotations(comment: &str, annotations: &mut Annotations) {
     }
 }
 
+#[derive(Default, Debug, PartialEq, Eq)]
+struct MoveInfo {
+    evaluation: Option<String>,
+    clock: Option<String>,
+    elapsed: Option<String>,
+}
+
+fn move_info(comments: &[String]) -> MoveInfo {
+    let mut info = MoveInfo::default();
+    for comment in comments {
+        let mut rest = comment.as_str();
+        while let Some(start) = rest.find("[%") {
+            rest = &rest[start + 2..];
+            let Some(end) = rest.find(']') else { break };
+            let directive = &rest[..end];
+            if let Some((name, value)) = directive.split_once(char::is_whitespace) {
+                let value = value.trim();
+                if !value.is_empty() {
+                    let target = match name {
+                        "eval" => Some(&mut info.evaluation),
+                        "clk" => Some(&mut info.clock),
+                        "emt" => Some(&mut info.elapsed),
+                        _ => None,
+                    };
+                    if let Some(target) = target {
+                        *target = Some(value.to_owned());
+                    }
+                }
+            }
+            rest = &rest[end + 1..];
+        }
+    }
+    info
+}
+
+fn move_info_line(info: &MoveInfo) -> String {
+    let mut parts = Vec::new();
+    if let Some(value) = &info.evaluation {
+        parts.push(format!("Evaluación: {value}"));
+    }
+    if let Some(value) = &info.clock {
+        parts.push(format!("Reloj: {value}"));
+    }
+    if let Some(value) = &info.elapsed {
+        parts.push(format!("Tiempo empleado: {value}"));
+    }
+    if parts.is_empty() {
+        "Sin evaluación ni tiempos para esta posición".into()
+    } else {
+        parts.join(" · ")
+    }
+}
+
 fn load_games(path: &Path) -> Result<Vec<Game>, Box<dyn Error>> {
     parse_games(BufReader::new(File::open(path)?))
 }
@@ -1181,23 +1234,30 @@ fn draw(frame: &mut Frame, app: &mut App) {
             game.tag("Date"),
             game.tag("Event")
         ))];
+        details.push(Line::from(move_info_line(&move_info(&node.comments))));
         for comment in &node.comments {
             details.push(Line::from(comment.clone()));
         }
-        let current_row = details.len() + selected_row;
-        details.append(&mut lines);
-        let visible_rows = pgn_panel.height.saturating_sub(2) as usize;
-        let scroll = current_row
+        let detail_height = (details.len() as u16)
+            .min(4)
+            .min(pgn_panel.height.saturating_sub(3));
+        let panels = Layout::vertical([Constraint::Length(detail_height), Constraint::Min(0)])
+            .split(pgn_panel);
+        frame.render_widget(Paragraph::new(details), panels[0]);
+        let visible_rows = panels[1].height.saturating_sub(2) as usize;
+        let scroll = selected_row
             .saturating_sub(visible_rows.saturating_sub(1))
             .min(u16::MAX as usize) as u16;
         frame.render_widget(
-            Paragraph::new(details).scroll((scroll, 0)).block(
-                Block::default()
-                    .border_style(borders)
-                    .title(" Árbol de jugadas · [/] variantes ")
-                    .borders(Borders::ALL),
-            ),
-            pgn_panel,
+            Paragraph::new(std::mem::take(&mut lines))
+                .scroll((scroll, 0))
+                .block(
+                    Block::default()
+                        .border_style(borders)
+                        .title(" Árbol de jugadas · [/] variantes ")
+                        .borders(Borders::ALL),
+                ),
+            panels[1],
         );
     }
 
@@ -1426,6 +1486,46 @@ fn draw_piece(buf: &mut Buffer, area: Rect, color: Color, role: Role, theme: &Th
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[test]
+    fn reads_engine_and_clock_data_for_each_variation() {
+        let pgn = "[Result \"*\"]\n\n1. e4 {texto [%eval 0.35,20] [%clk 0:04:59.5]} (1. d4 {[%eval #-3] [%emt 0:00:02]} d5) e5 *";
+        let game = parse_games(Cursor::new(pgn)).unwrap().remove(0);
+        let main = game.nodes[0].children[0];
+        let variation = game.nodes[0].children[1];
+        assert_eq!(
+            move_info(&game.nodes[main].comments),
+            MoveInfo {
+                evaluation: Some("0.35,20".into()),
+                clock: Some("0:04:59.5".into()),
+                elapsed: None,
+            }
+        );
+        assert_eq!(
+            move_info(&game.nodes[variation].comments),
+            MoveInfo {
+                evaluation: Some("#-3".into()),
+                clock: None,
+                elapsed: Some("0:00:02".into()),
+            }
+        );
+        let round_trip = parse_games(Cursor::new(game.pgn())).unwrap();
+        let variation = round_trip[0].nodes[0].children[1];
+        assert_eq!(
+            move_info(&round_trip[0].nodes[variation].comments)
+                .evaluation
+                .as_deref(),
+            Some("#-3")
+        );
+    }
+
+    #[test]
+    fn ignores_empty_and_incomplete_move_info() {
+        let info = move_info(&["[%eval ] [%clk 0:01:00] [%emt ".into()]);
+        assert_eq!(info.evaluation, None);
+        assert_eq!(info.clock.as_deref(), Some("0:01:00"));
+        assert_eq!(info.elapsed, None);
+    }
 
     #[test]
     fn insert_preserves_existing_line_and_round_trips_variations() {

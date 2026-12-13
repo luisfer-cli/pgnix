@@ -61,4 +61,6 @@ El tablero ocupa 40 columnas por 24 filas, con casillas de cinco columnas por tr
 
 También se renderizan anotaciones de tablero estándar en comentarios PGN: flechas `[%cal Ge2e4]` y casillas marcadas con esquinas `[%csl Ra1,Yb2]`. Los códigos `G`, `R`, `Y` y `B` usan los colores verde, rojo, amarillo y azul de la paleta ANSI de la terminal. Se muestran en la posición asociada al comentario.
 
+En la posición seleccionada se muestran también los datos de comentarios `[%eval 0.35]` o `[%eval #3]` (evaluación del motor), `[%clk 0:04:59]` (tiempo restante en el reloj tras la jugada) y `[%emt 0:00:03]` (tiempo empleado). Se conservan los valores originales, incluida una posible profundidad como `[%eval 0.35,20]`, y se muestran igualmente en variantes. Son datos del PGN: la aplicación no calcula evaluaciones ni tiempos.
+
 Se leen las líneas principales, posiciones iniciales FEN y archivos PGN con varias partidas.
