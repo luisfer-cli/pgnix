@@ -63,6 +63,16 @@ También se renderizan anotaciones de tablero estándar en comentarios PGN: flec
 
 En la posición seleccionada se muestran también los datos de comentarios `[%eval 0.35]` o `[%eval #3]` (evaluación del motor), `[%clk 0:04:59]` (tiempo restante en el reloj tras la jugada) y `[%emt 0:00:03]` (tiempo empleado). Se conservan los valores originales, incluida una posible profundidad como `[%eval 0.35,20]`, y se muestran igualmente en variantes. Son datos del PGN: la aplicación no calcula evaluaciones ni tiempos.
 
+### Motor UCI
+
+Chessdb puede analizar la posición seleccionada con un motor UCI instalado por separado. En modo normal, dentro de la TUI:
+
+- `:motor ruta /ruta/al/ejecutable`: configurar el ejecutable (también se acepta un nombre disponible en `PATH`).
+- `:motor profundidad 18`: ajustar la profundidad entre 1 y 64.
+- `:motor on` y `:motor off`: activar y desactivar el análisis.
+
+La evaluación y la profundidad aparecen sobre el árbol, desde la perspectiva de las blancas; `#` indica mate. Al cambiar de posición se inicia un análisis nuevo. La configuración dura solo la sesión, y el análisis no se guarda en el PGN. El motor no se incluye con chessdb y solo deben ejecutarse programas de confianza.
+
 Se leen las líneas principales, posiciones iniciales FEN y archivos PGN con varias partidas.
 
 ## Organización del código

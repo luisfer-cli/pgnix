@@ -1,5 +1,6 @@
 mod board;
 mod cli;
+mod engine;
 mod game;
 mod theme;
 
@@ -19,7 +20,7 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{self, Cursor, Write},
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
@@ -152,6 +153,7 @@ struct App {
     filtered: Vec<usize>,
     input: String,
     message: String,
+    engine: engine::Engine,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -192,6 +194,7 @@ impl App {
             filtered: (0..game_count).collect(),
             input: String::new(),
             message: "↑/↓ elegir · Enter abrir · / buscar · : comandos".into(),
+            engine: engine::Engine::new(),
         }
     }
 
@@ -442,7 +445,14 @@ fn save_draft(app: &mut App) -> Result<(), Box<dyn Error>> {
 
 fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action> {
     loop {
+        let position =
+            (app.screen == Screen::Game).then(|| &app.games[app.selected].nodes[app.node].position);
+        app.engine.sync(position);
+        app.engine.update();
         terminal.draw(|frame| draw(frame, app))?;
+        if !event::poll(Duration::from_millis(100))? {
+            continue;
+        }
         if let Event::Key(key) = event::read()?
             && key.kind == KeyEventKind::Press
         {
@@ -469,6 +479,45 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                                 Ok(()) => app.message = "Archivo guardado".into(),
                                 Err(error) => app.message = format!("No se guardó: {error}"),
                             },
+                            "motor on" => {
+                                if app.engine.path.is_empty() {
+                                    app.message =
+                                        "Configura primero :motor ruta /ruta/al/motor".into();
+                                } else {
+                                    app.engine.enabled = true;
+                                    app.engine.stop();
+                                    app.message = "Motor activado".into();
+                                }
+                            }
+                            "motor off" => {
+                                app.engine.enabled = false;
+                                app.engine.stop();
+                                app.engine.status = "Desactivado".into();
+                                app.message = "Motor desactivado".into();
+                            }
+                            text if text.starts_with("motor ruta ") => {
+                                let path = text["motor ruta ".len()..].trim();
+                                if path.is_empty() {
+                                    app.message = "Indica la ruta del ejecutable".into();
+                                } else {
+                                    app.engine.stop();
+                                    app.engine.path = path.to_owned();
+                                    app.message = "Ruta del motor configurada".into();
+                                }
+                            }
+                            text if text.starts_with("motor profundidad ") => {
+                                match text["motor profundidad ".len()..].trim().parse::<u8>() {
+                                    Ok(depth @ 1..=64) => {
+                                        app.engine.depth = depth;
+                                        app.engine.stop();
+                                        app.message = format!("Profundidad del motor: {depth}");
+                                    }
+                                    _ => {
+                                        app.message =
+                                            "La profundidad debe estar entre 1 y 64".into()
+                                    }
+                                }
+                            }
                             _ => app.message = format!("Comando desconocido: :{command}"),
                         }
                     }
@@ -666,6 +715,16 @@ fn draw(frame: &mut Frame, app: &mut App) {
             game.tag("Event")
         ))];
         details.push(Line::from(move_info_line(&move_info(&node.comments))));
+        details.push(Line::from(format!(
+            "Motor: {}{}",
+            app.engine.status,
+            app.engine
+                .evaluation
+                .as_ref()
+                .filter(|_| app.engine.enabled)
+                .map(|value| format!(" · {value}"))
+                .unwrap_or_default()
+        )));
         for comment in &node.comments {
             details.push(Line::from(comment.clone()));
         }
