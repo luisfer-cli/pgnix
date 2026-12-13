@@ -66,16 +66,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
-name = "chessdb"
-version = "0.1.0"
-dependencies = [
- "crossterm",
- "pgn-reader",
- "ratatui",
- "shakmaty",
-]
-
-[[package]]
 name = "compact_str"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -464,6 +454,16 @@ checksum = "50e9c8c7d9654b31768477ec2712b9e40682ad1dd323db2867dfeefa94651c6a"
 dependencies = [
  "btoi",
  "memchr",
+ "shakmaty",
+]
+
+[[package]]
+name = "pgnix"
+version = "0.1.0"
+dependencies = [
+ "crossterm",
+ "pgn-reader",
+ "ratatui",
  "shakmaty",
 ]
 

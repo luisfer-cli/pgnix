@@ -1,4 +1,4 @@
-# chessdb
+# pgnix
 
 Explorador de bases de partidas PGN para terminal, usable como TUI y CLI.
 
@@ -28,7 +28,7 @@ Las operaciones de `INSERT` modifican el árbol de la partida en memoria y regen
 
 ## Colores
 
-Opcionalmente, crea `~/.config/chessdb/colors.conf`. Si `XDG_CONFIG_HOME` está definido, se utiliza `$XDG_CONFIG_HOME/chessdb/colors.conf`. Los cambios se aplican al iniciar la TUI; las claves omitidas conservan su valor predeterminado. Cada valor es un índice ANSI de `0` a `255`, un color RGB hexadecimal como `#81a1c1` (requiere soporte truecolor) o `default` para usar el color predeterminado de la terminal. Los índices de `0` a `15` dependen de la paleta de tu terminal.
+Opcionalmente, crea `~/.config/pgnix/colors.conf`. Si `XDG_CONFIG_HOME` está definido, se utiliza `$XDG_CONFIG_HOME/pgnix/colors.conf`. Por compatibilidad, si no existe el archivo nuevo, se lee la configuración anterior en `chessdb/colors.conf` dentro del mismo directorio de configuración. Los cambios se aplican al iniciar la TUI; las claves omitidas conservan su valor predeterminado. Cada valor es un índice ANSI de `0` a `255`, un color RGB hexadecimal como `#81a1c1` (requiere soporte truecolor) o `default` para usar el color predeterminado de la terminal. Los índices de `0` a `15` dependen de la paleta de tu terminal.
 
 ```ini
 # Interfaz
@@ -71,7 +71,7 @@ Chessdb puede analizar la posición seleccionada con un motor UCI instalado por 
 - `:motor profundidad 18`: ajustar la profundidad entre 1 y 64.
 - `:motor on` y `:motor off`: activar y desactivar el análisis.
 
-La evaluación y la profundidad aparecen sobre el árbol, desde la perspectiva de las blancas; `#` indica mate. Al cambiar de posición se inicia un análisis nuevo. La configuración dura solo la sesión, y el análisis no se guarda en el PGN. El motor no se incluye con chessdb y solo deben ejecutarse programas de confianza.
+La evaluación y la profundidad aparecen sobre el árbol, desde la perspectiva de las blancas; `#` indica mate. Al cambiar de posición se inicia un análisis nuevo. La configuración dura solo la sesión, y el análisis no se guarda en el PGN. El motor no se incluye con pgnix y solo deben ejecutarse programas de confianza.
 
 Se leen las líneas principales, posiciones iniciales FEN y archivos PGN con varias partidas.
 

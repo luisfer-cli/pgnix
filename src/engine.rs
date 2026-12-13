@@ -226,7 +226,7 @@ mod tests {
     #[test]
     fn engine_handshake_and_analysis() {
         use std::{fs, os::unix::fs::PermissionsExt};
-        let path = std::env::temp_dir().join(format!("chessdb-uci-test-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("pgnix-uci-test-{}", std::process::id()));
         fs::write(&path, "#!/bin/sh\nwhile IFS= read -r line; do\ncase \"$line\" in\nuci) echo 'id name Test'; echo uciok;;\nisready) echo readyok;;\n'go depth '*) echo 'info depth 5 score cp 42'; echo 'bestmove e2e4';;\nquit) exit;;\nesac\ndone\n").unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
         let mut engine = Engine::new();

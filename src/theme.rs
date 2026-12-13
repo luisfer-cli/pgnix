@@ -118,12 +118,58 @@ pub(crate) fn load_theme() -> Result<Theme, Box<dyn Error>> {
         .filter(|p| !p.is_empty())
         .map(PathBuf::from)
         .or_else(|| env::var_os("HOME").map(|p| PathBuf::from(p).join(".config")));
-    let Some(path) = base.map(|p| p.join("chessdb").join("colors.conf")) else {
+    let Some(base) = base else {
         return Ok(Theme::default());
     };
-    match fs::read_to_string(&path) {
-        Ok(text) => Theme::parse(&text).map_err(|e| format!("{}: {e}", path.display()).into()),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Theme::default()),
-        Err(e) => Err(format!("{}: {e}", path.display()).into()),
+    load_theme_from(&base)
+}
+
+fn load_theme_from(base: &std::path::Path) -> Result<Theme, Box<dyn Error>> {
+    for directory in ["pgnix", "chessdb"] {
+        let path = base.join(directory).join("colors.conf");
+        match fs::read_to_string(&path) {
+            Ok(text) => {
+                return Theme::parse(&text).map_err(|e| format!("{}: {e}", path.display()).into());
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(format!("{}: {e}", path.display()).into()),
+        }
+    }
+    Ok(Theme::default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn new_theme_takes_precedence_and_legacy_theme_is_supported() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let base = env::temp_dir().join(format!("pgnix-theme-{}-{nonce}", std::process::id()));
+        fs::create_dir_all(base.join("chessdb")).unwrap();
+        fs::write(base.join("chessdb/colors.conf"), "foreground=1").unwrap();
+        assert_eq!(
+            load_theme_from(&base).unwrap().foreground,
+            UiColor::Indexed(1)
+        );
+
+        fs::create_dir_all(base.join("pgnix")).unwrap();
+        fs::write(base.join("pgnix/colors.conf"), "foreground=2").unwrap();
+        assert_eq!(
+            load_theme_from(&base).unwrap().foreground,
+            UiColor::Indexed(2)
+        );
+        fs::write(base.join("pgnix/colors.conf"), "foreground=invalid").unwrap();
+        assert!(load_theme_from(&base).is_err());
+
+        fs::remove_file(base.join("pgnix/colors.conf")).unwrap();
+        fs::remove_file(base.join("chessdb/colors.conf")).unwrap();
+        fs::remove_dir(base.join("pgnix")).unwrap();
+        fs::remove_dir(base.join("chessdb")).unwrap();
+        fs::remove_dir(base).unwrap();
     }
 }

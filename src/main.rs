@@ -396,7 +396,7 @@ fn temporary_file(directory: &Path) -> io::Result<(PathBuf, File)> {
         .as_nanos();
     for attempt in 0..100 {
         let path = directory.join(format!(
-            ".chessdb-{}-{nonce}-{attempt}.pgn",
+            ".pgnix-{}-{nonce}-{attempt}.pgn",
             std::process::id()
         ));
         match OpenOptions::new().write(true).create_new(true).open(&path) {
@@ -419,7 +419,7 @@ fn save_draft(app: &mut App) -> Result<(), Box<dyn Error>> {
         return Err("no se puede guardar sobre un enlace simbólico".into());
     }
     if fs::read_to_string(&app.path)? != app.original {
-        return Err("el archivo cambió fuera de chessdb; no se sobrescribió".into());
+        return Err("el archivo cambió fuera de pgnix; no se sobrescribió".into());
     }
     let directory = app
         .path
@@ -655,7 +655,7 @@ fn draw(frame: &mut Frame, app: &mut App) {
     ])
     .split(frame.area());
     frame.render_widget(
-        Paragraph::new(" ♞ CHESSDB  ·  explorador PGN")
+        Paragraph::new(" ♞ PGNIX  ·  explorador PGN")
             .style(base.fg(theme.title).add_modifier(Modifier::BOLD))
             .block(Block::default().border_style(borders).borders(if compact {
                 Borders::NONE

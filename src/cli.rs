@@ -4,7 +4,7 @@ use crate::{Game, formatted_moves, load_games, run_tui};
 
 fn print_usage() {
     eprintln!(
-        "chessdb — explorador de bases PGN\n\nUSO:\n  chessdb <archivo.pgn>\n  chessdb tui <archivo.pgn>\n  chessdb list <archivo.pgn> [filtro]\n  chessdb show <archivo.pgn> <número>"
+        "pgnix — explorador de bases PGN\n\nUSO:\n  pgnix <archivo.pgn>\n  pgnix tui <archivo.pgn>\n  pgnix list <archivo.pgn> [filtro]\n  pgnix show <archivo.pgn> <número>"
     );
 }
 
