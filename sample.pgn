@@ -20,7 +20,7 @@
 [Site "Local"]
 [White "Alan Turing"]
 
-d4 {[%cal Gd2d4] [%csl Gd4]} d5 {[%cal Rd7d5] [%csl Rd5]} c4 {[%cal Gc2c4] [%csl Yc4]} e6 Nc3 {[%csl Bc3]} Nf6 Bg5 {[%cal Gg5f6,Yg5e7]} Be7 e3 O-O Nf3 {[%csl Gf3]} h6 Bh4 {[%cal Rg5h4]} {b4} {b5} b6 cxd5 {[%cal Gc4d5]} exd5 Bd3 Bb7 O-O *
+d4 {[%cal Gd2d4] [%csl Gd4]}  (e4 e5  (e6 ))d5 {[%cal Rd7d5] [%csl Rd5]} c4 {[%cal Gc2c4] [%csl Yc4]} e6 Nc3 {[%csl Bc3]} Nf6 Bg5 {[%cal Gg5f6,Yg5e7]} Be7 e3 O-O Nf3 {[%csl Gf3]} h6 Bh4 {[%cal Rg5h4]} {b4} {b5} b6 cxd5 {[%cal Gc4d5]} exd5 Bd3 Bb7 O-O *
 
 [Event "Posición FEN"]
 [Site "Local"]

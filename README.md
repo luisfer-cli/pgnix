@@ -64,3 +64,12 @@ También se renderizan anotaciones de tablero estándar en comentarios PGN: flec
 En la posición seleccionada se muestran también los datos de comentarios `[%eval 0.35]` o `[%eval #3]` (evaluación del motor), `[%clk 0:04:59]` (tiempo restante en el reloj tras la jugada) y `[%emt 0:00:03]` (tiempo empleado). Se conservan los valores originales, incluida una posible profundidad como `[%eval 0.35,20]`, y se muestran igualmente en variantes. Son datos del PGN: la aplicación no calcula evaluaciones ni tiempos.
 
 Se leen las líneas principales, posiciones iniciales FEN y archivos PGN con varias partidas.
+
+## Organización del código
+
+- `src/main.rs`: estado de la aplicación, interacción y composición de la TUI.
+- `src/cli.rs`: argumentos y comandos de la línea de comandos.
+- `src/game.rs`: lectura y escritura de PGN, árbol de jugadas y datos asociados.
+- `src/board.rs`: representación del tablero y sus anotaciones.
+- `src/theme.rs`: configuración de colores.
+- `src/tests.rs`: pruebas del comportamiento de la aplicación.
