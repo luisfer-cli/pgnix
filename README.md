@@ -17,7 +17,9 @@ cargo run -- show partidas.pgn 12         # partida y jugadas
 - `[` / `]`: cambiar entre la jugada actual y sus variantes alternativas
 - `g` / `G`: posición inicial/final
 - `q`: salir
-- `i`: entrar en modo `INSERT` dentro del TUI. En este modo `c` escribe un comentario, `a` añade una jugada SAN a la línea principal, `v` añade una variante SAN, `h` cambia una cabecera (`h Event=Nuevo torneo`) y `d` elimina la variante seleccionada; confirma cada operación con `Enter` y vuelve a `NORMAL` con `Esc`.
+- `i`: entrar en modo `INSERT` en el tablero. Escribe una jugada en notación algebraica SAN (por ejemplo `e4`, `Nf3` u `O-O`) y pulsa `Enter`: se añade a la posición actual como continuación o variante, sin reemplazar las existentes. Si ya existe, se selecciona.
+- En `INSERT`, con el campo vacío, `←/→` recorren jugadas y `↑/↓` cambian de variante. `/editar SAN` cambia la jugada seleccionada si no tiene continuaciones; `/borrar!` elimina la jugada seleccionada **y todas sus continuaciones**. Ambos comandos se confirman con `Enter`.
+- En `INSERT`, `/comentario texto` añade un comentario y `/cabecera Nombre=Valor` cambia una cabecera. `Esc` vuelve a `NORMAL`; después utiliza `:w` para guardar.
 - `/`: buscar partidas por cualquier cabecera (jugador, torneo/evento, fecha, resultado, etc.); `Enter` aplica el filtro y `Esc` cancela.
 - `:w`: guardar el borrador; `:wq`: guardar y salir.
 - `:q`: salir si no hay cambios; `:q!`: descartar el borrador y salir.

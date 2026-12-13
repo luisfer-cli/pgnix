@@ -222,6 +222,9 @@ impl Game {
             output.push_str(&format!("[{name} \"{}\"]\n", value.replace('"', "\\\"")));
         }
         output.push('\n');
+        for comment in &self.nodes[0].comments {
+            output.push_str(&format!("{{{comment}}} "));
+        }
         serialize_branch(self, 0, &mut output);
         output.push_str(self.tag("Result"));
         output.push('\n');
@@ -755,7 +758,7 @@ impl App {
         }
     }
 
-    fn add_move(&mut self, notation: &str, variation: bool) -> Result<(), String> {
+    fn add_move(&mut self, notation: &str) -> Result<(), String> {
         let parent = self.node;
         let san = San::from_ascii(notation.as_bytes()).map_err(|e| format!("SAN inválido: {e}"))?;
         let mv = san
@@ -763,6 +766,15 @@ impl App {
             .map_err(|e| format!("jugada ilegal: {e}"))?;
         let mut position = self.games[self.selected].nodes[parent].position.clone();
         position.play_unchecked(mv);
+        if let Some(&existing) = self.games[self.selected].nodes[parent]
+            .children
+            .iter()
+            .find(|&&child| self.games[self.selected].nodes[child].position == position)
+        {
+            self.node = existing;
+            self.ply += 1;
+            return Ok(());
+        }
         let node = self.games[self.selected].nodes.len();
         let game = &mut self.games[self.selected];
         game.nodes.push(MoveNode {
@@ -773,11 +785,7 @@ impl App {
             comments: Vec::new(),
             annotations: Annotations::default(),
         });
-        if variation {
-            game.nodes[parent].children.push(node);
-        } else {
-            game.nodes[parent].children.insert(0, node);
-        }
+        game.nodes[parent].children.push(node);
         self.node = node;
         self.ply += 1;
         self.refresh_draft()
@@ -792,7 +800,7 @@ impl App {
         Ok(())
     }
 
-    fn delete_variation(&mut self) -> Result<(), String> {
+    fn delete_move(&mut self) -> Result<(), String> {
         let node = self.node;
         let parent = self.games[self.selected].nodes[node]
             .parent
@@ -803,12 +811,37 @@ impl App {
             .iter()
             .position(|&child| child == node)
             .ok_or("variante no encontrada")?;
-        if index == 0 {
-            return Err("no se puede borrar la línea principal; selecciona una variante".into());
-        }
         game.nodes[parent].children.remove(index);
         self.node = parent;
         self.ply = self.ply.saturating_sub(1);
+        self.refresh_draft()
+    }
+
+    fn edit_move(&mut self, notation: &str) -> Result<(), String> {
+        let game = &self.games[self.selected];
+        let node = self.node;
+        let parent = game.nodes[node]
+            .parent
+            .ok_or("selecciona una jugada para editar")?;
+        if !game.nodes[node].children.is_empty() {
+            return Err("solo se pueden editar jugadas sin continuaciones; crea una variante desde la posición anterior".into());
+        }
+        let san = San::from_ascii(notation.as_bytes()).map_err(|e| format!("SAN inválido: {e}"))?;
+        let mv = san
+            .to_move(&game.nodes[parent].position)
+            .map_err(|e| format!("jugada ilegal: {e}"))?;
+        let mut position = game.nodes[parent].position.clone();
+        position.play_unchecked(mv);
+        if game.nodes[parent]
+            .children
+            .iter()
+            .any(|&other| other != node && game.nodes[other].position == position)
+        {
+            return Err("esa jugada ya existe en esta posición".into());
+        }
+        let node = &mut self.games[self.selected].nodes[node];
+        node.position = position;
+        node.san = Some(notation.to_owned());
         self.refresh_draft()
     }
 
@@ -986,32 +1019,36 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                         app.mode = Mode::Normal;
                         app.message = "Modo normal".into();
                     }
-                    KeyCode::Char('c') if app.input.is_empty() => app.input.push_str("comment:"),
-                    KeyCode::Char('v') if app.input.is_empty() => app.input.push_str("variation:"),
-                    KeyCode::Char('a') if app.input.is_empty() => app.input.push_str("move:"),
-                    KeyCode::Char('h') if app.input.is_empty() => app.input.push_str("tag:"),
-                    KeyCode::Char('d') if app.input.is_empty() => match app.delete_variation() {
-                        Ok(()) => app.message = "Variante eliminada".into(),
-                        Err(error) => app.message = error,
-                    },
+                    KeyCode::Left if app.input.is_empty() => app.move_ply(-1),
+                    KeyCode::Right if app.input.is_empty() => app.move_ply(1),
+                    KeyCode::Up if app.input.is_empty() => app.select_variation(-1),
+                    KeyCode::Down if app.input.is_empty() => app.select_variation(1),
                     KeyCode::Backspace => {
                         app.input.pop();
                     }
                     KeyCode::Char(c) => app.input.push(c),
                     KeyCode::Enter => {
-                        let input = std::mem::take(&mut app.input);
-                        let (kind, value) =
-                            input.split_once(':').unwrap_or(("comment", input.as_str()));
-                        let result = match kind {
-                            "comment" => app.add_comment(value.trim().to_owned()),
-                            "move" => app.add_move(value.trim(), false),
-                            "variation" => app.add_move(value.trim(), true),
-                            "tag" => app.set_tag(value.trim()),
-                            _ => Err("usa c comentario, a SAN o v SAN".into()),
+                        let input = app.input.trim().to_owned();
+                        let result = if input == "/borrar!" {
+                            app.delete_move()
+                        } else if let Some(value) = input.strip_prefix("/editar ") {
+                            app.edit_move(value.trim())
+                        } else if let Some(value) = input.strip_prefix("/comentario ") {
+                            app.add_comment(value.trim().to_owned())
+                        } else if let Some(value) = input.strip_prefix("/cabecera ") {
+                            app.set_tag(value.trim())
+                        } else if input.starts_with('/') {
+                            Err("Comando desconocido: usa /editar, /borrar!, /comentario o /cabecera".into())
+                        } else {
+                            app.add_move(&input)
                         };
-                        app.message = result
-                            .map(|_| "Cambio aplicado".into())
-                            .unwrap_or_else(|error| error);
+                        match result {
+                            Ok(()) => {
+                                app.input.clear();
+                                app.message = "Cambio aplicado".into();
+                            }
+                            Err(error) => app.message = error,
+                        }
                     }
                     _ => {}
                 }
@@ -1028,7 +1065,8 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                 }
                 KeyCode::Char('i') if app.screen == Screen::Game => {
                     app.mode = Mode::Insert;
-                    app.message = "INSERT: c comentario · a SAN · v variante · d borrar variante · Esc normal".into();
+                    app.message =
+                        "SAN + Enter · flechas navegar · /editar SAN · /borrar! · Esc salir".into();
                 }
                 KeyCode::Char('q') if !app.dirty => return Ok(Action::Quit),
                 KeyCode::Char('q') => app.message = "Hay cambios sin guardar; usa :w o :q!".into(),
@@ -1169,7 +1207,7 @@ fn draw(frame: &mut Frame, app: &mut App) {
         } else if app.mode == Mode::Search {
             format!("/{}", app.input)
         } else if app.mode == Mode::Insert {
-            format!(" INSERT {}", app.input)
+            format!(" INSERT {}  ·  {}", app.input, app.message)
         } else {
             format!(
                 " NORMAL{} · {}",
@@ -1388,6 +1426,45 @@ fn draw_piece(buf: &mut Buffer, area: Rect, color: Color, role: Role, theme: &Th
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[test]
+    fn insert_preserves_existing_line_and_round_trips_variations() {
+        let pgn = "[Result \"*\"]\n\n1. e4 e5 2. Nf3 *\n";
+        let games = parse_games(Cursor::new(pgn)).unwrap();
+        let mut app = App::new(games, PathBuf::from("test.pgn"), pgn.into());
+        app.add_move("d4").unwrap();
+        assert_eq!(app.games[0].nodes[0].children.len(), 2);
+        app.add_move("d5").unwrap();
+        let parsed = parse_games(Cursor::new(&app.draft)).unwrap();
+        assert_eq!(parsed[0].nodes[0].children.len(), 2);
+        app.move_ply(-1);
+        app.move_ply(-1);
+        app.add_move("e4").unwrap();
+        assert_eq!(app.games[0].nodes[0].children.len(), 2);
+    }
+
+    #[test]
+    fn edits_and_deletes_moves_without_destroying_other_branches() {
+        let pgn = "[Result \"*\"]\n\n1. e4 (1. d4 d5) e5 *\n";
+        let games = parse_games(Cursor::new(pgn)).unwrap();
+        let mut app = App::new(games, PathBuf::from("test.pgn"), pgn.into());
+        app.move_ply(1);
+        assert!(app.edit_move("c4").is_err());
+        app.select_variation(1);
+        app.move_ply(1);
+        app.edit_move("Nf6").unwrap();
+        assert!(parse_games(Cursor::new(&app.draft)).is_ok());
+        app.move_ply(-1);
+        app.delete_move().unwrap();
+        let parsed = parse_games(Cursor::new(&app.draft)).unwrap();
+        assert_eq!(parsed[0].nodes[0].children.len(), 1);
+        assert_eq!(
+            parsed[0].nodes[parsed[0].nodes[0].children[0]]
+                .san
+                .as_deref(),
+            Some("e4")
+        );
+    }
 
     #[test]
     fn game_tree_displays_and_selects_variations() {
