@@ -1,0 +1,37 @@
+[Event "Partida de prueba"]
+[Site "Local"]
+[Date "2025.01.01"]
+[Round "1"]
+[White "Ada Lovelace"]
+[Black "Grace Hopper"]
+[Result "1-0"]
+[ECO "C20"]
+
+1. e4 {[%cal Ge2e4,Yd2d4] [%csl Gf3,Rf7]} e5 {[%cal Be5e4] [%csl Ye5]}
+2. Bc4 {[%cal Gf1c4]} Nc6 {[%csl Bc6]} 3. Qh5 {[%cal Re4h5,Gd1h5]} Nf6
+4. Qg6 1-0
+
+[Black "Katherine Johnson"]
+[Date "2025.01.02"]
+[ECO "D30"]
+[Event "Partida de prueba"]
+[Result "*"]
+[Round "2"]
+[Site "Local"]
+[White "Alan Turing"]
+
+d4 {[%cal Gd2d4] [%csl Gd4]} d5 {[%cal Rd7d5] [%csl Rd5]} c4 {[%cal Gc2c4] [%csl Yc4]} e6 Nc3 {[%csl Bc3]} Nf6 Bg5 {[%cal Gg5f6,Yg5e7]} Be7 e3 O-O Nf3 {[%csl Gf3]} h6 Bh4 {[%cal Rg5h4]} {b4} {b5} b6 cxd5 {[%cal Gc4d5]} exd5 Bd3 Bb7 O-O *
+
+[Event "Posición FEN"]
+[Site "Local"]
+[Date "2025.01.03"]
+[Round "3"]
+[White "Magnus Example"]
+[Black "You"]
+[Result "*"]
+[SetUp "1"]
+[FEN "8/8/8/3k4/8/4K3/8/8 w - - 0 1"]
+
+1. Kd3 {[%cal Gc3d3] [%csl Gd3]} Kc5 {[%cal Rc5d3] [%csl Rc5]}
+2. Ke4 {[%cal Gd3e4]} Kd6 {[%cal Rc5d6]} 3. Kf5 {[%cal Gg3f5] [%csl Yf5]}
+Ke7 4. Kg6 Kf8 5. Kh7 Kf7 *

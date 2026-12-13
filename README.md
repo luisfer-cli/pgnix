@@ -1,0 +1,62 @@
+# chessdb
+
+Explorador de bases de partidas PGN para terminal, usable como TUI y CLI.
+
+```bash
+cargo run -- partidas.pgn                 # TUI
+cargo run -- list partidas.pgn            # índice
+cargo run -- list partidas.pgn carlsen    # búsqueda en cabeceras
+cargo run -- show partidas.pgn 12         # partida y jugadas
+```
+
+## TUI
+
+- Al abrir un PGN se muestra el listado; `↑/↓` o `j/k` eligen una partida y `Enter` la abre.
+- En la partida se muestran el tablero y el árbol de jugadas, incluidas las variantes; `Esc` vuelve al listado sin descartar cambios.
+- `←/→` o `h/l`: recorrer jugadas
+- `[` / `]`: cambiar entre la jugada actual y sus variantes alternativas
+- `g` / `G`: posición inicial/final
+- `q`: salir
+- `i`: entrar en modo `INSERT` dentro del TUI. En este modo `c` escribe un comentario, `a` añade una jugada SAN a la línea principal, `v` añade una variante SAN, `h` cambia una cabecera (`h Event=Nuevo torneo`) y `d` elimina la variante seleccionada; confirma cada operación con `Enter` y vuelve a `NORMAL` con `Esc`.
+- `/`: buscar partidas por cualquier cabecera (jugador, torneo/evento, fecha, resultado, etc.); `Enter` aplica el filtro y `Esc` cancela.
+- `:w`: guardar el borrador; `:wq`: guardar y salir.
+- `:q`: salir si no hay cambios; `:q!`: descartar el borrador y salir.
+
+Las operaciones de `INSERT` modifican el árbol de la partida en memoria y regeneran el PGN seleccionado; cada jugada nueva se valida contra la posición actual. El guardado sigue siendo atómico y rechaza cambios externos o enlaces simbólicos.
+
+## Colores
+
+Opcionalmente, crea `~/.config/chessdb/colors.conf`. Si `XDG_CONFIG_HOME` está definido, se utiliza `$XDG_CONFIG_HOME/chessdb/colors.conf`. Los cambios se aplican al iniciar la TUI; las claves omitidas conservan su valor predeterminado. Cada valor es un índice ANSI de `0` a `255`, un color RGB hexadecimal como `#81a1c1` (requiere soporte truecolor) o `default` para usar el color predeterminado de la terminal. Los índices de `0` a `15` dependen de la paleta de tu terminal.
+
+```ini
+# Interfaz
+foreground = default
+background = default
+border = default
+title = default
+status = default
+selection_foreground = default
+selection_background = default
+
+# Tablero y piezas (valores predeterminados)
+light_square = 6
+dark_square = 4
+white_piece = 15
+black_piece = 0
+
+# Flechas y casillas marcadas en el PGN
+annotation_green = 2
+annotation_red = 1
+annotation_yellow = 3
+annotation_blue = 4
+```
+
+Con ambos colores de selección en `default`, se invierten los colores como en la configuración original. Si el archivo contiene una opción desconocida o un valor inválido, se indica el error al iniciar. Elige colores que contrasten tanto para las piezas blancas como para las negras sobre ambos tipos de casilla.
+
+Hay un tema listo para terminales con paleta Nord en `themes/nord.conf`. Copia su contenido a tu archivo de configuración para activarlo.
+
+El tablero ocupa 40 columnas por 24 filas, con casillas de cinco columnas por tres filas y piezas centradas en ambos ejes. Su proporción visual es aproximadamente cuadrada y depende de la fuente de la terminal. Las piezas usan letras ASCII: `K Q R B N P` para blancas y `k q r b n p` para negras; sus colores predeterminados son ANSI 15 y ANSI 0, respectivamente. Para terminales con paleta Nord, las casillas usan ANSI 6 (Cyan/Frost) para las claras y ANSI 4 (Frost azul) para las oscuras; los tonos exactos los determina la paleta configurada en la terminal. No requiere fuentes especiales ni gráficos de terminal. El tablero y el árbol se reorganizan en terminales estrechas. Para mostrar el tablero completo se necesita un área interior de 40 × 24, además de los bordes y el resto de la interfaz.
+
+También se renderizan anotaciones de tablero estándar en comentarios PGN: flechas `[%cal Ge2e4]` y casillas marcadas con esquinas `[%csl Ra1,Yb2]`. Los códigos `G`, `R`, `Y` y `B` usan los colores verde, rojo, amarillo y azul de la paleta ANSI de la terminal. Se muestran en la posición asociada al comentario.
+
+Se leen las líneas principales, posiciones iniciales FEN y archivos PGN con varias partidas.
