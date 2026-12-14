@@ -72,6 +72,21 @@ impl Game {
 
     pub(crate) fn matches(&self, query: &str) -> bool {
         let query = query.to_lowercase();
+        if let Some((field, value)) = query.split_once(':') {
+            let field = match field.trim() {
+                "white" | "blancas" => "White",
+                "black" | "negras" => "Black",
+                "event" | "evento" => "Event",
+                "site" | "lugar" => "Site",
+                "date" | "fecha" => "Date",
+                "result" | "resultado" => "Result",
+                "round" | "ronda" => "Round",
+                field => field,
+            };
+            return self.tags.iter().any(|(key, tag)| {
+                key.eq_ignore_ascii_case(field) && tag.to_lowercase().contains(value.trim())
+            });
+        }
         self.tags
             .values()
             .any(|value| value.to_lowercase().contains(&query))
@@ -324,6 +339,7 @@ pub(crate) fn parse_annotations(comment: &str, annotations: &mut Annotations) {
     }
 }
 
+#[cfg(test)]
 #[derive(Default, Debug, PartialEq, Eq)]
 pub(crate) struct MoveInfo {
     pub(crate) evaluation: Option<String>,
@@ -331,6 +347,7 @@ pub(crate) struct MoveInfo {
     pub(crate) elapsed: Option<String>,
 }
 
+#[cfg(test)]
 pub(crate) fn move_info(comments: &[String]) -> MoveInfo {
     let mut info = MoveInfo::default();
     for comment in comments {
@@ -359,24 +376,6 @@ pub(crate) fn move_info(comments: &[String]) -> MoveInfo {
     info
 }
 
-pub(crate) fn move_info_line(info: &MoveInfo) -> String {
-    let mut parts = Vec::new();
-    if let Some(value) = &info.evaluation {
-        parts.push(format!("Evaluación: {value}"));
-    }
-    if let Some(value) = &info.clock {
-        parts.push(format!("Reloj: {value}"));
-    }
-    if let Some(value) = &info.elapsed {
-        parts.push(format!("Tiempo empleado: {value}"));
-    }
-    if parts.is_empty() {
-        "Sin evaluación ni tiempos para esta posición".into()
-    } else {
-        parts.join(" · ")
-    }
-}
-
 pub(crate) fn load_games(path: &Path) -> Result<Vec<Game>, Box<dyn Error>> {
     parse_games(BufReader::new(File::open(path)?))
 }
@@ -387,13 +386,6 @@ pub(crate) fn parse_games(input: impl io::Read) -> Result<Vec<Game>, Box<dyn Err
     let mut games = Vec::new();
     while let Some(game) = reader.read_game(&mut visitor)? {
         games.push(game.map_err(|message| io::Error::new(io::ErrorKind::InvalidData, message))?);
-    }
-    if games.is_empty() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "el archivo no contiene partidas",
-        )
-        .into());
     }
     Ok(games)
 }

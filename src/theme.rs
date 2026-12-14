@@ -59,11 +59,11 @@ impl Theme {
             let value = value.trim();
             let invalid = || {
                 format!(
-                    "línea {}: usa un índice ANSI de 0 a 255, #RRGGBB o default",
+                    "línea {}: usa un índice ANSI de 0 a 255, #RRGGBB, default o transparent",
                     index + 1
                 )
             };
-            let color = if value == "default" {
+            let color = if matches!(value, "default" | "transparent") {
                 UiColor::Reset
             } else if let Some(hex) = value.strip_prefix('#') {
                 if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {

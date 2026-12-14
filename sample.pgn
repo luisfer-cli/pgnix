@@ -1,15 +1,13 @@
-[Event "Partida de prueba"]
-[Site "Local"]
-[Date "2025.01.01"]
-[Round "1"]
-[White "Ada Lovelace"]
 [Black "Grace Hopper"]
-[Result "1-0"]
+[Date "2025.01.01"]
 [ECO "C20"]
+[Event "Partida de prueba"]
+[Result "1-0"]
+[Round "1"]
+[Site "Local"]
+[White "Ada Lovelace"]
 
-1. e4 {[%cal Ge2e4,Yd2d4] [%csl Gf3,Rf7]} e5 {[%cal Be5e4] [%csl Ye5]}
-2. Bc4 {[%cal Gf1c4]} Nc6 {[%csl Bc6]} 3. Qh5 {[%cal Re4h5,Gd1h5]} Nf6
-4. Qg6 1-0
+e4 {[%cal Ge2e4,Yd2d4] [%csl Gf3,Rf7]} e5 {[%cal Be5e4] [%csl Ye5]} Bc4 {[%cal Gf1c4]} Nc6 {[%csl Bc6]} Qh5 {[%cal Re4h5,Gd1h5]} Nf6 Qxf7 1-0
 
 [Black "Katherine Johnson"]
 [Date "2025.01.02"]
@@ -35,3 +33,9 @@ d4 {[%cal Gd2d4] [%csl Gd4]}  (e4 e5  (e6 ))d5 {[%cal Rd7d5] [%csl Rd5]} c4 {[%c
 1. Kd3 {[%cal Gc3d3] [%csl Gd3]} Kc5 {[%cal Rc5d3] [%csl Rc5]}
 2. Ke4 {[%cal Gd3e4]} Kd6 {[%cal Rc5d6]} 3. Kf5 {[%cal Gg3f5] [%csl Yf5]}
 Ke7 4. Kg6 Kf8 5. Kh7 Kf7 *
+
+[Black "poco"]
+[Result "*"]
+[White "paco"]
+
+e4 e5 Nf3 Nc6 Bb5 a6 Ba4 *

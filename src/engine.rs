@@ -12,10 +12,16 @@ use shakmaty::{Chess, Color, EnPassantMode, Position, fen::Fen, san::San, uci::U
 pub(crate) struct Engine {
     pub path: String,
     pub depth: u8,
+    pub threads: u8,
+    pub hash_mb: u16,
+    pub multipv: u8,
     pub enabled: bool,
     pub status: String,
     pub evaluation: Option<String>,
     pub principal_variation: Vec<String>,
+    pub variations: Vec<String>,
+    pub candidate_variations: Vec<Vec<String>>,
+    pub selected_line: usize,
     session: Option<Session>,
     position: Option<String>,
     analysis_position: Option<Chess>,
@@ -43,10 +49,16 @@ impl Engine {
         Self {
             path: String::new(),
             depth: 18,
+            threads: 1,
+            hash_mb: 64,
+            multipv: 3,
             enabled: false,
             status: "Desactivado".into(),
             evaluation: None,
             principal_variation: Vec::new(),
+            variations: Vec::new(),
+            candidate_variations: Vec::new(),
+            selected_line: 0,
             session: None,
             position: None,
             analysis_position: None,
@@ -61,6 +73,11 @@ impl Engine {
         }
         self.position = None;
         self.analysis_position = None;
+        self.evaluation = None;
+        self.principal_variation.clear();
+        self.variations.clear();
+        self.candidate_variations.clear();
+        self.selected_line = 0;
     }
 
     pub fn sync(&mut self, position: Option<&Chess>) {
@@ -76,6 +93,9 @@ impl Engine {
         self.stop();
         self.evaluation = None;
         self.principal_variation.clear();
+        self.variations.clear();
+        self.candidate_variations.clear();
+        self.selected_line = 0;
         self.analysis_position = Some(position.clone());
         // Remember failed starts as well, so an invalid path is not retried every frame.
         self.position = Some(fen.clone());
@@ -135,6 +155,22 @@ impl Engine {
                 }
             };
             if line.trim() == "uciok" && session.stage == Stage::Uci {
+                if let Err(error) = writeln!(
+                    session.stdin,
+                    "setoption name Threads value {}\nsetoption name Hash value {}",
+                    self.threads, self.hash_mb
+                ) {
+                    failure = Some(error.to_string());
+                    break;
+                }
+                if let Err(error) = writeln!(
+                    session.stdin,
+                    "setoption name MultiPV value {}",
+                    self.multipv
+                ) {
+                    failure = Some(error.to_string());
+                    break;
+                }
                 if let Err(error) = writeln!(session.stdin, "isready") {
                     failure = Some(error.to_string());
                     break;
@@ -152,15 +188,29 @@ impl Engine {
                 session.stage = Stage::Searching;
                 self.status = "Analizando…".into();
             } else if session.stage == Stage::Searching && line.starts_with("info ") {
-                if let Some(score) = parse_score(&line, session.white_to_move) {
+                let variation_index = parse_multipv_index(&line);
+                if variation_index == 1
+                    && let Some(score) = parse_score(&line, session.white_to_move)
+                {
                     self.evaluation = Some(score);
                 }
                 if let Some(pv) = parse_principal_variation(&line) {
-                    self.principal_variation = self
+                    let pv = self
                         .analysis_position
                         .as_ref()
                         .map(|position| pv_to_san(position, &pv))
                         .unwrap_or(pv);
+                    if variation_index == self.selected_line + 1 {
+                        self.principal_variation = pv.clone();
+                    }
+                    let slot = variation_index.saturating_sub(1);
+                    self.candidate_variations.resize(slot + 1, Vec::new());
+                    self.candidate_variations[slot] = pv.clone();
+                    if let Some(score) = parse_score(&line, session.white_to_move) {
+                        let item = format!("{variation_index}. {} · {}", score, pv.join(" "));
+                        self.variations.resize(slot + 1, String::new());
+                        self.variations[slot] = item;
+                    }
                 }
             } else if session.stage == Stage::Searching && line.starts_with("bestmove ") {
                 session.stage = Stage::Done;
@@ -178,6 +228,15 @@ impl Engine {
             self.status = error;
         }
     }
+
+    pub fn select_candidate(&mut self, index: usize) -> bool {
+        let Some(variation) = self.candidate_variations.get(index) else {
+            return false;
+        };
+        self.selected_line = index;
+        self.principal_variation.clone_from(variation);
+        true
+    }
 }
 
 impl Drop for Engine {
@@ -188,11 +247,6 @@ impl Drop for Engine {
 
 fn parse_score(line: &str, white_to_move: bool) -> Option<String> {
     let words: Vec<_> = line.split_whitespace().collect();
-    if let Some(i) = words.iter().position(|&word| word == "multipv")
-        && words.get(i + 1) != Some(&"1")
-    {
-        return None;
-    }
     let i = words.iter().position(|&word| word == "score")?;
     let value: i32 = words.get(i + 2)?.parse().ok()?;
     let value = if white_to_move {
@@ -219,6 +273,14 @@ fn parse_score(line: &str, white_to_move: bool) -> Option<String> {
         .copied()
         .unwrap_or("?");
     Some(format!("{score} · profundidad {depth}"))
+}
+
+fn parse_multipv_index(line: &str) -> usize {
+    line.split_whitespace()
+        .position(|word| word == "multipv")
+        .and_then(|index| line.split_whitespace().nth(index + 1))
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(1)
 }
 
 fn parse_principal_variation(line: &str) -> Option<Vec<String>> {
@@ -271,6 +333,11 @@ mod tests {
             Some(vec!["e2e4".into(), "e7e5".into(), "g1f3".into()])
         );
         assert_eq!(parse_principal_variation("info depth 12 score cp 34"), None);
+        assert_eq!(
+            parse_multipv_index("info depth 12 multipv 3 score cp 34 pv e2e4"),
+            3
+        );
+        assert_eq!(parse_multipv_index("info depth 12 score cp 34"), 1);
     }
 
     #[test]
@@ -282,6 +349,18 @@ mod tests {
             ),
             ["e4", "e5", "Nf3"]
         );
+    }
+
+    #[test]
+    fn selected_candidate_becomes_the_preview_line() {
+        let mut engine = Engine::new();
+        engine.candidate_variations = vec![
+            vec!["e4".into(), "e5".into()],
+            vec!["d4".into(), "d5".into()],
+        ];
+        assert!(engine.select_candidate(1));
+        assert_eq!(engine.principal_variation, ["d4", "d5"]);
+        assert!(!engine.select_candidate(2));
     }
 
     #[cfg(unix)]

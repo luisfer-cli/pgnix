@@ -11,6 +11,9 @@ pub(crate) struct Config {
     pub engine_path: String,
     pub engine_depth: u8,
     pub engine_enabled: bool,
+    pub engine_threads: u8,
+    pub engine_hash_mb: u16,
+    pub engine_multipv: u8,
 }
 
 impl Default for Config {
@@ -19,6 +22,9 @@ impl Default for Config {
             engine_path: String::new(),
             engine_depth: 18,
             engine_enabled: false,
+            engine_threads: 1,
+            engine_hash_mb: 64,
+            engine_multipv: 3,
         }
     }
 }
@@ -75,6 +81,39 @@ fn parse_config(text: &str) -> Result<Config, String> {
                     }
                 };
             }
+            "engine_threads" => {
+                config.engine_threads = value
+                    .parse::<u8>()
+                    .ok()
+                    .filter(|value| (1..=64).contains(value))
+                    .ok_or_else(|| {
+                        format!(
+                            "línea {}: engine_threads debe estar entre 1 y 64",
+                            index + 1
+                        )
+                    })?;
+            }
+            "engine_hash_mb" => {
+                config.engine_hash_mb = value
+                    .parse::<u16>()
+                    .ok()
+                    .filter(|value| (16..=4096).contains(value))
+                    .ok_or_else(|| {
+                        format!(
+                            "línea {}: engine_hash_mb debe estar entre 16 y 4096",
+                            index + 1
+                        )
+                    })?;
+            }
+            "engine_multipv" => {
+                config.engine_multipv = value
+                    .parse::<u8>()
+                    .ok()
+                    .filter(|value| (1..=8).contains(value))
+                    .ok_or_else(|| {
+                        format!("línea {}: engine_multipv debe estar entre 1 y 8", index + 1)
+                    })?;
+            }
             _ => {}
         }
     }
@@ -123,15 +162,30 @@ fn save_to(path: &Path, config: &Config) -> Result<(), Box<dyn Error>> {
     let mut output = String::new();
     for line in previous.lines() {
         let key = line.split_once('=').map(|(key, _)| key.trim());
-        if matches!(key, Some("engine_path" | "engine_depth" | "engine_enabled")) {
+        if matches!(
+            key,
+            Some(
+                "engine_path"
+                    | "engine_depth"
+                    | "engine_enabled"
+                    | "engine_threads"
+                    | "engine_hash_mb"
+                    | "engine_multipv"
+            )
+        ) {
             continue;
         }
         output.push_str(line);
         output.push('\n');
     }
     output.push_str(&format!(
-        "engine_path={}\nengine_depth={}\nengine_enabled={}\n",
-        config.engine_path, config.engine_depth, config.engine_enabled
+        "engine_path={}\nengine_depth={}\nengine_enabled={}\nengine_threads={}\nengine_hash_mb={}\nengine_multipv={}\n",
+        config.engine_path,
+        config.engine_depth,
+        config.engine_enabled,
+        config.engine_threads,
+        config.engine_hash_mb,
+        config.engine_multipv
     ));
     let (temp, mut file) = crate::temporary_file(directory)?;
     let result = (|| -> io::Result<()> {
@@ -169,6 +223,9 @@ mod tests {
             engine_path: "/path/with spaces/engine".into(),
             engine_depth: 24,
             engine_enabled: false,
+            engine_threads: 1,
+            engine_hash_mb: 64,
+            engine_multipv: 3,
         };
         save_to(&path, &config).unwrap();
         assert_eq!(load_from(&path).unwrap(), config);
@@ -187,6 +244,9 @@ mod tests {
         assert!(parse_config("engine_depth=no").is_err());
         assert!(parse_config("engine_enabled=yes").is_err());
         assert!(parse_config("engine_enabled=true").unwrap().engine_enabled);
+        assert!(parse_config("engine_threads=0").is_err());
+        assert!(parse_config("engine_hash_mb=8").is_err());
+        assert!(parse_config("engine_multipv=9").is_err());
         assert!(parse_config("línea inválida").is_err());
     }
 }

@@ -3,8 +3,11 @@ use crate::game::GameVisitor;
 use pgn_reader::Reader;
 use ratatui::{buffer::Buffer, widgets::Widget};
 use shakmaty::{Chess, Color, Role, Square};
-use std::env;
 use std::io::Cursor;
+use std::{
+    env,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 #[test]
 fn reads_engine_and_clock_data_for_each_variation() {
@@ -110,6 +113,45 @@ fn black_variations_are_shown_before_main_continuation() {
 }
 
 #[test]
+fn engine_preview_advances_without_changing_the_game_tree() {
+    let position = preview_line_position(&Chess::default(), &["e4".into(), "e5".into()], 1);
+    let expected = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+    assert_eq!(
+        shakmaty::fen::Fen::from_position(&position, shakmaty::EnPassantMode::Legal).to_string(),
+        expected
+    );
+}
+
+#[test]
+fn comment_panel_omits_board_directives_and_keeps_prose() {
+    assert_eq!(visible_comment("[%cal Ge2e4]"), None);
+    assert_eq!(
+        visible_comment("Buena jugada [%cal Ge2e4]"),
+        Some("Buena jugada".into())
+    );
+    assert_eq!(visible_comment("[%csl Ra1] [%cal Gc1c2]"), None);
+}
+
+#[test]
+fn comments_can_be_edited_or_deleted_and_undo_restores_them() {
+    let pgn = "1. e4 {texto} *";
+    let games = parse_games(Cursor::new(pgn)).unwrap();
+    let mut app = App::new(games, PathBuf::from("test.pgn"), pgn.into());
+    app.move_ply(1);
+    app.edit_last_comment("mejorada [%cal Ge2e4]".into())
+        .unwrap();
+    assert_eq!(
+        app.games[0].nodes[app.node].comments[0],
+        "mejorada [%cal Ge2e4]"
+    );
+    assert_eq!(app.games[0].nodes[app.node].annotations.arrows.len(), 1);
+    app.delete_last_comment().unwrap();
+    assert!(app.games[0].nodes[app.node].comments.is_empty());
+    app.undo_change();
+    assert_eq!(app.games[0].nodes[app.node].comments.len(), 1);
+}
+
+#[test]
 fn empty_search_does_not_select_a_game() {
     let games = parse_games(Cursor::new(b"[White \"Alice\"]\n\n1. e4 *")).unwrap();
     let mut app = App::new(games, PathBuf::from("test.pgn"), String::new());
@@ -124,12 +166,120 @@ fn empty_search_does_not_select_a_game() {
 }
 
 #[test]
+fn metadata_popup_edits_and_undoes_pgn_headers() {
+    let pgn = "[White \"Ada\"]\n[Black \"Grace\"]\n[Result \"*\"]\n\n1. e4 *\n";
+    let games = parse_games(Cursor::new(pgn)).unwrap();
+    let mut app = App::new(games, PathBuf::from("test.pgn"), pgn.into());
+    app.open_metadata_popup(false);
+    app.popup.as_mut().unwrap().fields[0].1 = "Ada Lovelace".into();
+    app.popup.as_mut().unwrap().fields[3].1 = "London".into();
+    app.commit_metadata_popup().unwrap();
+    assert_eq!(app.games[0].tag("White"), "Ada Lovelace");
+    assert_eq!(app.games[0].tag("Event"), "London");
+    assert!(app.dirty);
+    app.undo_change();
+    assert_eq!(app.games[0].tag("White"), "Ada");
+    app.redo_change();
+    assert_eq!(app.games[0].tag("White"), "Ada Lovelace");
+}
+
+#[test]
+fn metadata_popup_can_add_a_game_and_delete_is_undoable() {
+    let pgn = "[White \"Ada\"]\n[Black \"Grace\"]\n[Result \"*\"]\n\n1. e4 *\n";
+    let games = parse_games(Cursor::new(pgn)).unwrap();
+    let mut app = App::new(games, PathBuf::from("test.pgn"), pgn.into());
+    app.open_metadata_popup(true);
+    let fields = &mut app.popup.as_mut().unwrap().fields;
+    fields[0].1 = "Magnus".into();
+    fields[1].1 = "Hikaru".into();
+    fields[2].1 = "1-0".into();
+    app.commit_metadata_popup().unwrap();
+    assert_eq!(app.games.len(), 2);
+    assert_eq!(app.games[1].tag("White"), "Magnus");
+    app.selected = 1;
+    app.delete_selected_game();
+    assert_eq!(app.games.len(), 1);
+    app.undo_change();
+    assert_eq!(app.games.len(), 2);
+}
+
+#[test]
+fn can_delete_last_game_and_add_one_to_an_empty_draft() {
+    let pgn = "[White \"Ada\"]\n[Black \"Grace\"]\n[Result \"*\"]\n\n1. e4 *\n";
+    let games = parse_games(Cursor::new(pgn)).unwrap();
+    let mut app = App::new(games, PathBuf::from("test.pgn"), pgn.into());
+    app.confirm_delete = true;
+    app.delete_selected_game();
+    assert!(app.games.is_empty());
+    assert!(app.filtered.is_empty());
+    app.open_metadata_popup(true);
+    app.popup.as_mut().unwrap().fields[0].1 = "New White".into();
+    app.popup.as_mut().unwrap().fields[1].1 = "New Black".into();
+    app.commit_metadata_popup().unwrap();
+    assert_eq!(app.games.len(), 1);
+    assert_eq!(app.games[0].tag("White"), "New White");
+}
+
+#[test]
+fn sorting_reorders_the_visible_list_without_losing_selected_game() {
+    let pgn = "[White \"Zed\"]\n[Black \"Zulu\"]\n[Result \"*\"]\n[Date \"2024.01.01\"]\n\n1. e4 *\n\n[White \"Ada\"]\n[Black \"Alpha\"]\n[Result \"1-0\"]\n[Date \"2020.01.01\"]\n\n1. d4 1-0\n";
+    let games = parse_games(Cursor::new(pgn)).unwrap();
+    let mut app = App::new(games, PathBuf::from("test.pgn"), pgn.into());
+    app.sort_mode = 1;
+    app.sort_filtered();
+    assert_eq!(app.filtered, [1, 0]);
+    app.sort_mode = 2;
+    app.sort_filtered();
+    assert_eq!(app.filtered, [1, 0]);
+    assert_eq!(app.selected, 0);
+    app.sort_mode = 3;
+    app.sort_filtered();
+    assert_eq!(app.filtered, [0, 1]);
+}
+
+#[test]
+fn search_accepts_pgn_tag_filters() {
+    let games = parse_games(Cursor::new(
+        "[White \"Ada\"]\n[Black \"Grace\"]\n[Event \"London\"]\n[Result \"1-0\"]\n[Date \"2024.01.01\"]\n\n1. e4 1-0",
+    ))
+    .unwrap();
+    assert!(games[0].matches("white:ad"));
+    assert!(games[0].matches("evento:lond"));
+    assert!(games[0].matches("date:2024"));
+    assert!(!games[0].matches("event:paris"));
+}
+
+#[test]
+fn exports_marked_games_without_overwriting_existing_files() {
+    let pgn = "[White \"Ada\"]\n[Black \"Grace\"]\n[Result \"*\"]\n\n1. e4 *\n\n[White \"Magnus\"]\n[Black \"Hikaru\"]\n[Result \"1-0\"]\n\n1. d4 1-0\n";
+    let games = parse_games(Cursor::new(pgn)).unwrap();
+    let mut app = App::new(games, PathBuf::from("test.pgn"), pgn.into());
+    app.marked_games.insert(0);
+    app.marked_games.insert(1);
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = env::temp_dir().join(format!("pgnix-export-{nonce}.pgn"));
+    app.export_selected(path.to_str().unwrap());
+    let exported = fs::read_to_string(&path).unwrap();
+    assert_eq!(parse_games(Cursor::new(&exported)).unwrap().len(), 2);
+    app.export_selected(path.to_str().unwrap());
+    assert!(app.message.contains("No se exportó"));
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn theme_parses_defaults_and_rejects_invalid_values() {
     let theme =
         Theme::parse("# tema\nlight_square = 12\nwhite_piece=15\nborder=default\n").unwrap();
     assert_eq!(theme.light_square, UiColor::Indexed(12));
     assert_eq!(theme.dark_square, Theme::default().dark_square);
     assert_eq!(theme.border, UiColor::Reset);
+    assert_eq!(
+        Theme::parse("background=transparent").unwrap().background,
+        UiColor::Reset
+    );
     assert!(Theme::parse("foreground=256").is_err());
     assert!(Theme::parse("desconocido=1").is_err());
     assert!(Theme::parse("foreground").is_err());
@@ -202,20 +352,10 @@ fn board_fits_and_has_equal_squares() {
 fn layout_keeps_board_compact_and_shows_pgn() {
     for area in [Rect::new(0, 0, 80, 34), Rect::new(0, 0, 50, 34)] {
         let (board, pgn) = content_layout(area);
-        assert!(board.height >= 26);
+        assert!(board.height >= 28);
         assert!(board.width >= 42);
         assert!(pgn.width > 0 && pgn.height >= 3);
     }
-}
-
-#[test]
-fn hides_visual_annotation_directives_but_keeps_comment_text() {
-    assert_eq!(visible_comment("[%cal Ge2e4]"), None);
-    assert_eq!(
-        visible_comment("Buena jugada [%cal Ge2e4]"),
-        Some("Buena jugada".into())
-    );
-    assert_eq!(visible_comment("[%csl Ra1] [%cal Gc1c2]"), None);
 }
 
 #[test]

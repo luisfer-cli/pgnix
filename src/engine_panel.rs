@@ -1,7 +1,8 @@
 use ratatui::{
     Frame,
     layout::Rect,
-    style::Style,
+    style::{Modifier, Style},
+    text::Line,
     widgets::{Block, Borders, Paragraph, Wrap},
 };
 
@@ -11,14 +12,44 @@ pub(crate) fn draw_horizontal(frame: &mut Frame, area: Rect, engine: &Engine, th
     if area.width < 10 || area.height < 2 {
         return;
     }
-    let pv = if engine.principal_variation.is_empty() {
-        "Esperando variante…".to_owned()
+    let lines = if !engine.variations.is_empty() {
+        engine
+            .variations
+            .iter()
+            .enumerate()
+            .map(|(index, variation)| {
+                let marker = if index == engine.selected_line {
+                    "▶ "
+                } else {
+                    "  "
+                };
+                let style = if index == engine.selected_line {
+                    Style::default()
+                        .fg(theme.title)
+                        .add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default().fg(theme.status)
+                };
+                Line::styled(format!("{marker}{variation}"), style)
+            })
+            .collect::<Vec<_>>()
+    } else if engine.principal_variation.is_empty() {
+        vec![
+            Line::from(engine.status.clone()),
+            Line::from("Esperando variante…"),
+        ]
     } else {
-        engine.principal_variation.join("  ")
+        vec![
+            Line::from(format!(
+                "{} · {}",
+                engine.evaluation.as_deref().unwrap_or("…"),
+                engine.status
+            )),
+            Line::from(format!("PV: {}", engine.principal_variation.join("  "))),
+        ]
     };
-    let text = format!("{}  PV: {pv}", score_label(engine));
     frame.render_widget(
-        Paragraph::new(text)
+        Paragraph::new(lines)
             .style(Style::default().fg(theme.status))
             .wrap(Wrap { trim: false })
             .block(
@@ -29,12 +60,4 @@ pub(crate) fn draw_horizontal(frame: &mut Frame, area: Rect, engine: &Engine, th
             ),
         area,
     );
-}
-
-fn score_label(engine: &Engine) -> &str {
-    engine
-        .evaluation
-        .as_deref()
-        .and_then(|value| value.split(" · ").next())
-        .unwrap_or("…")
 }
