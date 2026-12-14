@@ -3,11 +3,49 @@
 Explorador de bases de partidas PGN para terminal, usable como TUI y CLI.
 
 ```bash
-cargo run -- partidas.pgn                 # TUI
-cargo run -- list partidas.pgn            # índice
-cargo run -- list partidas.pgn carlsen    # búsqueda en cabeceras
-cargo run -- show partidas.pgn 12         # partida y jugadas
+cargo run -- partidas.pgn
+cargo run -- search partidas.pgn 'white:Carlsen date:2020..2024 elo:2600+'
+cargo run -- show partidas.pgn 12
+cargo run -- validate partidas.pgn
+cargo run -- find-position partidas.pgn --game 12 --ply 24
+cargo run -- openings partidas.pgn --game 12 --ply 24
+cargo run -- analyze partida.pgn --engine stockfish --depth 18 --output analizada.pgn
 ```
+
+## CLI
+
+Los comandos aceptan `-` como archivo de entrada para leer PGN desde `stdin`; las salidas `--output -` escriben en `stdout`. Los archivos de salida se crean sin sobrescribir uno existente.
+
+```bash
+# Listar o buscar; los términos se combinan con AND
+pgnix list partidas.pgn
+pgnix search partidas.pgn 'white:Carlsen black:Anand date:2020..2024 result:1-0'
+pgnix search partidas.pgn 'eco:C42 elo:2600+' --format json
+pgnix list partidas.pgn white:Ada --format csv
+
+# Posiciones: FEN o partida y ply (ply 0 es la posición inicial)
+pgnix find-position partidas.pgn --game 12 --ply 24
+pgnix find-position partidas.pgn --fen 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'
+pgnix openings partidas.pgn --game 12 --ply 24
+pgnix inspect partidas.pgn 12 24
+
+# Análisis de todas las partidas del archivo; progreso por stderr
+pgnix analyze partidas.pgn --engine stockfish --depth 18 --threads 2 --hash 256 --output analizadas.pgn
+cat partidas.pgn | pgnix analyze - --engine stockfish --depth 16 --output - > analizadas.pgn
+
+# Validación, estadísticas, exportación filtrada y deduplicación
+pgnix validate partidas.pgn
+pgnix convert partidas.pgn --to json --output partidas.json
+pgnix convert partidas.pgn --to csv --output partidas.csv
+pgnix stats partidas.pgn --by player
+pgnix stats partidas.pgn --by opening
+pgnix stats partidas.pgn --by year
+pgnix export partidas.pgn 'event:Candidates date:2020..2024' --output seleccionadas.pgn
+pgnix dedupe partidas.pgn --dry-run
+pgnix dedupe partidas.pgn --output sin-duplicados.pgn
+```
+
+`--format` admite `text`, `csv` y `json` para `list`/`search`. `convert --to` transforma el archivo entero a PGN, CSV o JSON (incluye los metadatos y el PGN serializado). `analyze` añade evaluaciones `[%eval ...]` a la línea principal; usa un motor UCI ya instalado. `dedupe` conserva la primera partida con los mismos jugadores, fecha, evento, ronda y secuencia de jugadas principal; `--dry-run` informa duplicados sin escribir archivos.
 
 ## TUI
 

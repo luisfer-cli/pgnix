@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111b18">
+    <meta name="description" content="PGNIX: explora, analiza y organiza tus partidas PGN desde una interfaz de terminal y una CLI potente.">
+    <title>PGNIX — tu base de ajedrez, a tu manera</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #14211c;
+        --muted: #63716b;
+        --paper: #f4f1e9;
+        --white: #fffdf7;
+        --green: #315d46;
+        --lime: #d1ed77;
+        --line: #deded3;
+        --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: var(--paper);
+        font-family: var(--sans);
+        -webkit-font-smoothing: antialiased;
+      }
+      a { color: inherit; }
+      .wrap { width: min(1120px, calc(100% - 48px)); margin: 0 auto; }
+      .topbar {
+        height: 78px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid rgba(255,255,255,.14);
+        color: #f6f5ed;
+      }
+      .hero-shell { background: #111b18; color: #f6f5ed; overflow: hidden; }
+      .brand { display: inline-flex; align-items: center; gap: 11px; text-decoration: none; font-weight: 850; letter-spacing: .12em; }
+      .brand-mark {
+        width: 34px; height: 34px; display: grid; place-items: center;
+        border-radius: 10px; color: var(--ink); background: var(--lime); font-size: 22px;
+      }
+      nav { display: flex; align-items: center; gap: 30px; font-size: 13px; color: #bbc6bd; }
+      nav a { text-decoration: none; }
+      nav a:hover { color: var(--lime); }
+      .nav-cta { padding: 10px 15px; border: 1px solid #63736b; border-radius: 8px; color: #f6f5ed; }
+      .hero {
+        min-height: 610px; display: grid; grid-template-columns: 1.05fr .95fr;
+        gap: 56px; align-items: center; padding: 76px 0 90px;
+      }
+      .eyebrow { color: var(--lime); font: 700 11px var(--mono); text-transform: uppercase; letter-spacing: .15em; }
+      h1 { max-width: 670px; margin: 22px 0; font-size: clamp(48px, 7vw, 82px); line-height: .98; letter-spacing: -.075em; }
+      h1 span { color: var(--lime); }
+      .hero-copy { max-width: 510px; color: #b7c2bb; font-size: 17px; line-height: 1.75; }
+      .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+      .button {
+        display: inline-flex; align-items: center; gap: 10px; padding: 14px 18px;
+        border-radius: 9px; background: var(--lime); color: #14211c;
+        text-decoration: none; font-weight: 760; font-size: 14px;
+      }
+      .button.secondary { color: #f6f5ed; background: transparent; border: 1px solid #56665d; }
+      .hero-note { margin-top: 22px; color: #84938b; font: 11px var(--mono); }
+      .terminal {
+        position: relative; padding: 0; border: 1px solid #34443b; border-radius: 14px;
+        background: #17231e; box-shadow: 0 30px 80px rgba(0,0,0,.35); transform: rotate(1deg);
+      }
+      .terminal-bar { height: 45px; display: flex; align-items: center; gap: 7px; padding: 0 16px; border-bottom: 1px solid #304038; }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: #53665a; }
+      .terminal-label { margin-left: auto; color: #819087; font: 10px var(--mono); }
+      .terminal-body { padding: 20px 22px 24px; font: 12px/1.9 var(--mono); }
+      .term-muted { color: #73857a; }
+      .term-prompt { color: var(--lime); }
+      .term-title { color: #e7f1e7; font-weight: 700; }
+      .term-accent { color: #a5d7b1; }
+      .terminal-rule { height: 1px; margin: 14px 0; background: #304038; }
+      .terminal-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; color: #aab8ae; }
+      .terminal-grid span:last-child { text-align: right; }
+      .terminal-grid .active { color: var(--lime); }
+      .section { padding: 100px 0; }
+      .section-head { max-width: 620px; margin-bottom: 42px; }
+      .kicker { color: var(--green); font: 700 11px var(--mono); text-transform: uppercase; letter-spacing: .14em; }
+      h2 { margin: 14px 0; font-size: clamp(34px, 5vw, 52px); line-height: 1.04; letter-spacing: -.055em; }
+      .section-head p { color: var(--muted); line-height: 1.75; }
+      .feature-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+      .feature {
+        min-height: 220px; padding: 26px; border: 1px solid var(--line); border-radius: 12px; background: var(--white);
+      }
+      .feature-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px; color: var(--green); background: #e7eddf; font-size: 19px; }
+      .feature h3 { margin: 21px 0 8px; font-size: 18px; letter-spacing: -.02em; }
+      .feature p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.65; }
+      .split { display: grid; grid-template-columns: .9fr 1.1fr; gap: 70px; align-items: center; }
+      .dark-section { color: #f6f5ed; background: #19251f; }
+      .dark-section .kicker { color: var(--lime); }
+      .dark-section p { color: #acb9b0; }
+      .code-card { overflow: hidden; border: 1px solid #3a4b40; border-radius: 12px; background: #111b18; }
+      .code-head { padding: 13px 17px; border-bottom: 1px solid #304038; color: #8d9b92; font: 11px var(--mono); }
+      pre { overflow-x: auto; margin: 0; padding: 20px; color: #d9e4db; font: 12px/2 var(--mono); }
+      code .comment { color: #718278; }
+      code .cmd { color: var(--lime); }
+      .stats { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+      .stat { padding: 26px 16px; text-align: center; }
+      .stat + .stat { border-left: 1px solid var(--line); }
+      .stat strong { display: block; font-size: 23px; letter-spacing: -.04em; }
+      .stat span { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
+      .closing { padding: 90px 0; text-align: center; }
+      .closing h2 { max-width: 650px; margin: 0 auto 16px; }
+      .closing p { margin: 0 auto; max-width: 500px; color: var(--muted); line-height: 1.7; }
+      .closing .actions { justify-content: center; }
+      footer { padding: 25px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+      .footer-row { display: flex; justify-content: space-between; gap: 20px; }
+      .footer-links { display: flex; gap: 20px; }
+      .footer-links a { text-decoration: none; }
+      .footer-links a:hover { color: var(--green); }
+      @media (max-width: 820px) {
+        .hero { grid-template-columns: 1fr; gap: 44px; padding-top: 65px; }
+        .terminal { max-width: 600px; transform: none; }
+        .feature-grid { grid-template-columns: repeat(2, 1fr); }
+        .split { grid-template-columns: 1fr; gap: 35px; }
+      }
+      @media (max-width: 560px) {
+        .wrap { width: min(100% - 32px, 1120px); }
+        .topbar { height: 66px; }
+        nav { gap: 14px; }
+        nav a:not(.nav-cta) { display: none; }
+        .hero { min-height: auto; padding: 60px 0 70px; }
+        .hero-copy { font-size: 15px; }
+        .terminal-body { padding: 16px; font-size: 10px; }
+        .section { padding: 70px 0; }
+        .feature-grid { grid-template-columns: 1fr; }
+        .feature { min-height: auto; }
+        .stats { grid-template-columns: repeat(2, 1fr); }
+        .stat:nth-child(3) { border-left: 0; border-top: 1px solid var(--line); }
+        .stat:nth-child(4) { border-top: 1px solid var(--line); }
+        .footer-row { flex-direction: column; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html { scroll-behavior: auto; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="hero-shell">
+      <div class="wrap">
+        <div class="topbar">
+          <a class="brand" href="#" aria-label="PGNIX inicio"><span class="brand-mark" aria-hidden="true">♞</span> PGNIX</a>
+          <nav aria-label="Navegación principal">
+            <a href="#funciones">Funciones</a>
+            <a href="#cli">CLI</a>
+            <a class="nav-cta" href="https://github.com/luisfer-cli/pgnix">Ver en GitHub ↗</a>
+          </nav>
+        </div>
+        <section class="hero">
+          <div>
+            <div class="eyebrow">Ajedrez · PGN · Terminal</div>
+            <h1>Tu base de ajedrez.<br><span>A tu manera.</span></h1>
+            <p class="hero-copy">Explora, busca y analiza tus partidas PGN desde una interfaz de terminal ágil o intégralo en tus scripts con una CLI pensada para trabajar en local.</p>
+            <div class="actions">
+              <a class="button" href="https://github.com/luisfer-cli/pgnix">Explorar el repositorio <span aria-hidden="true">↗</span></a>
+              <a class="button secondary" href="#instalar">Cómo empezar <span aria-hidden="true">↓</span></a>
+            </div>
+            <div class="hero-note">RUST · TUI + CLI · MOTOR UCI · PGN LOCAL</div>
+          </div>
+          <div class="terminal" aria-label="Vista ilustrativa de la interfaz de PGNIX">
+            <div class="terminal-bar"><i class="dot"></i><i class="dot"></i><i class="dot"></i><span class="terminal-label">pgnix · sample.pgn</span></div>
+            <div class="terminal-body">
+              <div class="term-muted">♞ PGNIX · explorador PGN</div>
+              <div class="terminal-rule"></div>
+              <div class="terminal-grid term-muted"><span>PARTIDA</span><span>RESULTADO</span></div>
+              <div class="terminal-grid"><span class="active">▶ Ada Lovelace – Grace Hopper</span><span>1–0</span></div>
+              <div class="terminal-grid"><span>  Alan Turing – Katherine Johnson</span><span>*</span></div>
+              <div class="terminal-grid"><span>  Magnus Example – You</span><span>*</span></div>
+              <div class="terminal-rule"></div>
+              <div class="term-title">Árbol de jugadas · evaluación</div>
+              <div><span class="term-prompt">1.</span> e4 <span class="term-accent">e5</span> 2. Bc4 Nc6</div>
+              <div><span class="term-muted">Evaluación:</span> <span class="term-accent">+0.32 · profundidad 10</span></div>
+              <div class="terminal-rule"></div>
+              <div><span class="term-prompt">$</span> pgnix search partidas.pgn 'eco:C42'</div>
+              <div class="term-muted">3 partidas encontradas</div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </header>
+
+    <main>
+      <section class="section" id="funciones">
+        <div class="wrap">
+          <div class="section-head">
+            <div class="kicker">Una herramienta, dos formas de jugar</div>
+            <h2>Explora partidas.<br>Automatiza el resto.</h2>
+            <p>PGNIX combina navegación visual para estudiar partidas con comandos que encajan en flujos de trabajo y scripts.</p>
+          </div>
+          <div class="feature-grid">
+            <article class="feature"><div class="feature-icon" aria-hidden="true">♟</div><h3>Estudia en la TUI</h3><p>Recorre jugadas y variantes, visualiza comentarios y evaluaciones y marca errores detectados por el motor.</p></article>
+            <article class="feature"><div class="feature-icon" aria-hidden="true">⌕</div><h3>Busca con contexto</h3><p>Combina filtros de jugadores, resultados, fechas, ECO y Elo. Busca también posiciones, incluso por transposición.</p></article>
+            <article class="feature"><div class="feature-icon" aria-hidden="true">⌁</div><h3>Explora aperturas</h3><p>Consulta continuaciones desde una posición, su frecuencia y los resultados registrados en tu colección.</p></article>
+            <article class="feature"><div class="feature-icon" aria-hidden="true">◉</div><h3>Analiza con UCI</h3><p>Usa un motor instalado en tu equipo para analizar partidas y guardar evaluaciones directamente en el PGN.</p></article>
+            <article class="feature"><div class="feature-icon" aria-hidden="true">{ }</div><h3>Integra en scripts</h3><p>Procesa PGN desde archivos o stdin; exporta resultados en PGN, CSV o JSON sin sobrescribir archivos.</p></article>
+            <article class="feature"><div class="feature-icon" aria-hidden="true">⌘</div><h3>Trabaja en local</h3><p>Tus bases permanecen en tus archivos. Sin cuenta, servicio remoto ni carga de partidas a la nube.</p></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section dark-section" id="cli">
+        <div class="wrap split">
+          <div>
+            <div class="kicker">CLI para tu flujo</div>
+            <h2>Del PGN al resultado.<br>Una tubería a la vez.</h2>
+            <p>Busca partidas, encuentra posiciones, valida archivos, revisa estadísticas y elimina duplicados desde tu terminal. Usa `-` para conectar PGNIX con otras herramientas.</p>
+            <div class="actions"><a class="button" href="https://github.com/luisfer-cli/pgnix#cli">Ver todos los comandos <span aria-hidden="true">↗</span></a></div>
+          </div>
+          <div class="code-card">
+            <div class="code-head">EJEMPLOS DE TERMINAL</div>
+            <pre><code><span class="comment"># Buscar por jugador, año y resultado</span>
+<span class="cmd">pgnix search</span> games.pgn 'white:Carlsen date:2020..2024'
+
+<span class="comment"># Analizar y exportar una copia anotada</span>
+<span class="cmd">pgnix analyze</span> games.pgn --engine stockfish \
+  --depth 18 --output analyzed.pgn
+
+<span class="comment"># Encadenar desde stdin</span>
+cat games.pgn | <span class="cmd">pgnix search</span> - 'eco:C42' \
+  --format json</code></pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="instalar">
+        <div class="wrap">
+          <div class="section-head">
+            <div class="kicker">Ligero por diseño</div>
+            <h2>Empieza con tu PGN.</h2>
+            <p>Compila desde el código fuente con Rust y abre una base en modo interactivo o desde la CLI.</p>
+          </div>
+          <div class="code-card">
+            <div class="code-head">TERMINAL · REQUIERE RUST/CARGO</div>
+            <pre><code><span class="cmd">git clone</span> https://github.com/luisfer-cli/pgnix.git
+cd pgnix
+cargo run --release -- games.pgn
+
+<span class="comment"># Consulta la ayuda de los comandos</span>
+cargo run --release -- --help</code></pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap" aria-label="Resumen de características">
+        <div class="stats">
+          <div class="stat"><strong>PGN</strong><span>Formato abierto de partidas</span></div>
+          <div class="stat"><strong>UCI</strong><span>Motores locales compatibles</span></div>
+          <div class="stat"><strong>CSV / JSON</strong><span>Salidas para tus herramientas</span></div>
+          <div class="stat"><strong>Local-first</strong><span>Tus partidas se quedan contigo</span></div>
+        </div>
+      </section>
+
+      <section class="closing">
+        <div class="wrap">
+          <div class="kicker">Tu próxima partida empieza aquí</div>
+          <h2>Una base más fácil de explorar.</h2>
+          <p>Prueba PGNIX con una colección PGN y encuentra una nueva forma de recorrerla.</p>
+          <div class="actions"><a class="button" href="https://github.com/luisfer-cli/pgnix">Ver proyecto en GitHub ↗</a></div>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap footer-row">
+        <span>♞ PGNIX · Hecho para estudiar ajedrez en local.</span>
+        <div class="footer-links"><a href="https://github.com/luisfer-cli/pgnix">Código</a><a href="https://github.com/luisfer-cli/pgnix/issues">Reportar un problema</a></div>
+      </div>
+    </footer>
+  </body>
+</html>

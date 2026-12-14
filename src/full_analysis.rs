@@ -41,6 +41,26 @@ pub(crate) fn start(
     (receiver, canceled)
 }
 
+pub(crate) fn analyze_sync_with_progress(
+    path: &str,
+    positions: &[Chess],
+    depth: u8,
+    threads: u8,
+    hash_mb: u16,
+    mut progress: impl FnMut(usize, usize),
+) -> Result<Vec<Option<String>>, String> {
+    let (receiver, _canceled) = start(path.to_owned(), positions.to_vec(), depth, threads, hash_mb);
+    loop {
+        match receiver
+            .recv()
+            .map_err(|_| "el análisis terminó sin resultado")?
+        {
+            Event::Progress { completed, total } => progress(completed, total),
+            Event::Finished(result) => return result,
+        }
+    }
+}
+
 fn analyze(
     path: &str,
     positions: &[Chess],
@@ -173,5 +193,29 @@ mod tests {
             display_score_to_pgn("≥+1.50 · profundidad 20").as_deref(),
             Some("1.50,20")
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn synchronous_analysis_returns_pgn_eval_values() {
+        use std::{fs, os::unix::fs::PermissionsExt};
+        let path = std::env::temp_dir().join(format!("pgnix-cli-uci-test-{}", std::process::id()));
+        fs::write(
+            &path,
+            "#!/bin/sh\nwhile IFS= read -r line; do\ncase \"$line\" in\nuci) echo uciok;;\nisready) echo readyok;;\n'go depth '*) echo 'info depth 5 score cp 42'; echo 'bestmove e2e4';;\nquit) exit;;\nesac\ndone\n",
+        )
+        .unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+        let scores = analyze_sync_with_progress(
+            path.to_str().unwrap(),
+            &[Chess::default()],
+            5,
+            1,
+            64,
+            |_, _| {},
+        )
+        .unwrap();
+        assert_eq!(scores, [Some("0.42,5".into())]);
+        fs::remove_file(path).unwrap();
     }
 }
