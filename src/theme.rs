@@ -1,4 +1,4 @@
-use std::{env, error::Error, fs, io, path::PathBuf};
+use std::{error::Error, fs, io};
 
 use ratatui::style::Color as UiColor;
 
@@ -114,10 +114,7 @@ impl Theme {
 }
 
 pub(crate) fn load_theme() -> Result<Theme, Box<dyn Error>> {
-    let base = env::var_os("XDG_CONFIG_HOME")
-        .filter(|p| !p.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|p| PathBuf::from(p).join(".config")));
+    let base = crate::config::config_base();
     let Some(base) = base else {
         return Ok(Theme::default());
     };
@@ -141,6 +138,7 @@ fn load_theme_from(base: &std::path::Path) -> Result<Theme, Box<dyn Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]

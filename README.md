@@ -16,6 +16,7 @@ cargo run -- show partidas.pgn 12         # partida y jugadas
 - `←/→` o `h/l`: recorrer jugadas
 - `[` / `]`: cambiar entre la jugada actual y sus variantes alternativas
 - `g` / `G`: posición inicial/final
+- `r`: girar el tablero y sus coordenadas
 - `q`: salir
 - `i`: entrar en modo `INSERT` en el tablero. Escribe una jugada en notación algebraica SAN (por ejemplo `e4`, `Nf3` u `O-O`) y pulsa `Enter`: se añade a la posición actual como continuación o variante, sin reemplazar las existentes. Si ya existe, se selecciona.
 - En `INSERT`, con el campo vacío, `←/→` recorren jugadas y `↑/↓` cambian de variante. `/editar SAN` cambia la jugada seleccionada si no tiene continuaciones; `/borrar!` elimina la jugada seleccionada **y todas sus continuaciones**. Ambos comandos se confirman con `Enter`.
@@ -61,6 +62,8 @@ El tablero ocupa 40 columnas por 24 filas, con casillas de cinco columnas por tr
 
 También se renderizan anotaciones de tablero estándar en comentarios PGN: flechas `[%cal Ge2e4]` y casillas marcadas con esquinas `[%csl Ra1,Yb2]`. Los códigos `G`, `R`, `Y` y `B` usan los colores verde, rojo, amarillo y azul de la paleta ANSI de la terminal. Se muestran en la posición asociada al comentario.
 
+Las directivas visuales `[%cal]` y `[%csl]` no se repiten como texto en el panel de comentarios; el resto del contenido de esos comentarios sí se conserva.
+
 En la posición seleccionada se muestran también los datos de comentarios `[%eval 0.35]` o `[%eval #3]` (evaluación del motor), `[%clk 0:04:59]` (tiempo restante en el reloj tras la jugada) y `[%emt 0:00:03]` (tiempo empleado). Se conservan los valores originales, incluida una posible profundidad como `[%eval 0.35,20]`, y se muestran igualmente en variantes. Son datos del PGN: la aplicación no calcula evaluaciones ni tiempos.
 
 ### Motor UCI
@@ -71,7 +74,20 @@ Chessdb puede analizar la posición seleccionada con un motor UCI instalado por 
 - `:motor profundidad 18`: ajustar la profundidad entre 1 y 64.
 - `:motor on` y `:motor off`: activar y desactivar el análisis.
 
-La evaluación y la profundidad aparecen sobre el árbol, desde la perspectiva de las blancas; `#` indica mate. Al cambiar de posición se inicia un análisis nuevo. La configuración dura solo la sesión, y el análisis no se guarda en el PGN. El motor no se incluye con pgnix y solo deben ejecutarse programas de confianza.
+La evaluación y la profundidad aparecen sobre el árbol, desde la perspectiva de las blancas; `#` indica mate. Al cambiar de posición se inicia un análisis nuevo. La ruta, la profundidad y el estado de activación se guardan automáticamente; por defecto el motor arranca desactivado. El análisis no se guarda en el PGN. El motor no se incluye con pgnix y solo deben ejecutarse programas de confianza.
+
+### Configuración persistente
+
+Las preferencias se guardan en `~/.config/pgnix/config.conf`, o en `$XDG_CONFIG_HOME/pgnix/config.conf` si `XDG_CONFIG_HOME` es una ruta absoluta. El directorio y el archivo se crean al guardar la primera preferencia. También se pueden editar a mano:
+
+```ini
+# Ejecutable UCI; se aceptan nombres en PATH y rutas con espacios
+engine_path=stockfish
+engine_depth=18
+engine_enabled=false
+```
+
+`engine_enabled` acepta `true` o `false`; si está activo, el motor se inicia automáticamente al abrir una partida. La profundidad debe estar entre 1 y 64. Si el archivo no existe se usan los valores predeterminados; si contiene una opción conocida inválida, se muestra el error al iniciar. Los comentarios y opciones desconocidas se conservan al guardar. Los colores siguen en `colors.conf`, separado de estas preferencias.
 
 Se leen las líneas principales, posiciones iniciales FEN y archivos PGN con varias partidas.
 
@@ -79,6 +95,7 @@ Se leen las líneas principales, posiciones iniciales FEN y archivos PGN con var
 
 - `src/main.rs`: estado de la aplicación, interacción y composición de la TUI.
 - `src/cli.rs`: argumentos y comandos de la línea de comandos.
+- `src/config.rs`: lectura y guardado de preferencias.
 - `src/game.rs`: lectura y escritura de PGN, árbol de jugadas y datos asociados.
 - `src/board.rs`: representación del tablero y sus anotaciones.
 - `src/theme.rs`: configuración de colores.

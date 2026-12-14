@@ -1,6 +1,8 @@
 mod board;
 mod cli;
+mod config;
 mod engine;
+mod engine_panel;
 mod game;
 mod theme;
 
@@ -154,6 +156,7 @@ struct App {
     input: String,
     message: String,
     engine: engine::Engine,
+    flipped: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -195,6 +198,7 @@ impl App {
             input: String::new(),
             message: "↑/↓ elegir · Enter abrir · / buscar · : comandos".into(),
             engine: engine::Engine::new(),
+            flipped: false,
         }
     }
 
@@ -377,6 +381,10 @@ fn run_tui(path: &Path) -> Result<(), Box<dyn Error>> {
     let games = parse_games(Cursor::new(original.as_bytes()))?;
     let mut app = App::new(games, path.to_path_buf(), original);
     app.theme = load_theme()?;
+    let config = config::load()?;
+    app.engine.path = config.engine_path;
+    app.engine.depth = config.engine_depth;
+    app.engine.enabled = config.engine_enabled && !app.engine.path.is_empty();
     let mut terminal = ratatui::init();
     let result = tui_loop(&mut terminal, &mut app)?;
     ratatui::restore();
@@ -484,33 +492,87 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                                     app.message =
                                         "Configura primero :motor ruta /ruta/al/motor".into();
                                 } else {
-                                    app.engine.enabled = true;
-                                    app.engine.stop();
-                                    app.message = "Motor activado".into();
+                                    let config = config::Config {
+                                        engine_path: app.engine.path.clone(),
+                                        engine_depth: app.engine.depth,
+                                        engine_enabled: true,
+                                    };
+                                    match config::save(&config) {
+                                        Ok(()) => {
+                                            app.engine.enabled = true;
+                                            app.engine.stop();
+                                            app.message = "Motor activado y guardado".into();
+                                        }
+                                        Err(error) => {
+                                            app.message =
+                                                format!("No se guardó la configuración: {error}")
+                                        }
+                                    }
                                 }
                             }
                             "motor off" => {
-                                app.engine.enabled = false;
-                                app.engine.stop();
-                                app.engine.status = "Desactivado".into();
-                                app.message = "Motor desactivado".into();
+                                let config = config::Config {
+                                    engine_path: app.engine.path.clone(),
+                                    engine_depth: app.engine.depth,
+                                    engine_enabled: false,
+                                };
+                                match config::save(&config) {
+                                    Ok(()) => {
+                                        app.engine.enabled = false;
+                                        app.engine.stop();
+                                        app.engine.status = "Desactivado".into();
+                                        app.message = "Motor desactivado y guardado".into();
+                                    }
+                                    Err(error) => {
+                                        app.message =
+                                            format!("No se guardó la configuración: {error}")
+                                    }
+                                }
                             }
                             text if text.starts_with("motor ruta ") => {
                                 let path = text["motor ruta ".len()..].trim();
                                 if path.is_empty() {
                                     app.message = "Indica la ruta del ejecutable".into();
                                 } else {
-                                    app.engine.stop();
-                                    app.engine.path = path.to_owned();
-                                    app.message = "Ruta del motor configurada".into();
+                                    let config = config::Config {
+                                        engine_path: path.to_owned(),
+                                        engine_depth: app.engine.depth,
+                                        engine_enabled: app.engine.enabled,
+                                    };
+                                    match config::save(&config) {
+                                        Ok(()) => {
+                                            app.engine.stop();
+                                            app.engine.path = config.engine_path;
+                                            app.message = "Ruta del motor guardada".into();
+                                        }
+                                        Err(error) => {
+                                            app.message =
+                                                format!("No se guardó la configuración: {error}")
+                                        }
+                                    }
                                 }
                             }
                             text if text.starts_with("motor profundidad ") => {
                                 match text["motor profundidad ".len()..].trim().parse::<u8>() {
                                     Ok(depth @ 1..=64) => {
-                                        app.engine.depth = depth;
-                                        app.engine.stop();
-                                        app.message = format!("Profundidad del motor: {depth}");
+                                        let config = config::Config {
+                                            engine_path: app.engine.path.clone(),
+                                            engine_depth: depth,
+                                            engine_enabled: app.engine.enabled,
+                                        };
+                                        match config::save(&config) {
+                                            Ok(()) => {
+                                                app.engine.depth = depth;
+                                                app.engine.stop();
+                                                app.message =
+                                                    format!("Profundidad guardada: {depth}");
+                                            }
+                                            Err(error) => {
+                                                app.message = format!(
+                                                    "No se guardó la configuración: {error}"
+                                                )
+                                            }
+                                        }
                                     }
                                     _ => {
                                         app.message =
@@ -600,6 +662,14 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                     app.mode = Mode::Insert;
                     app.message =
                         "SAN + Enter · flechas navegar · /editar SAN · /borrar! · Esc salir".into();
+                }
+                KeyCode::Char('r') if app.screen == Screen::Game => {
+                    app.flipped = !app.flipped;
+                    app.message = if app.flipped {
+                        "Tablero girado · negras abajo".into()
+                    } else {
+                        "Tablero normal · blancas abajo".into()
+                    };
                 }
                 KeyCode::Char('q') if !app.dirty => return Ok(Action::Quit),
                 KeyCode::Char('q') => app.message = "Hay cambios sin guardar; usa :w o :q!".into(),
@@ -704,6 +774,7 @@ fn draw(frame: &mut Frame, app: &mut App) {
                 position: &node.position,
                 annotations: &node.annotations,
                 theme,
+                flipped: app.flipped,
             },
             board_area,
         );
@@ -715,26 +786,32 @@ fn draw(frame: &mut Frame, app: &mut App) {
             game.tag("Event")
         ))];
         details.push(Line::from(move_info_line(&move_info(&node.comments))));
-        details.push(Line::from(format!(
-            "Motor: {}{}",
-            app.engine.status,
-            app.engine
-                .evaluation
-                .as_ref()
-                .filter(|_| app.engine.enabled)
-                .map(|value| format!(" · {value}"))
-                .unwrap_or_default()
-        )));
         for comment in &node.comments {
-            details.push(Line::from(comment.clone()));
+            if let Some(comment) = visible_comment(comment) {
+                details.push(Line::from(comment));
+            }
         }
         let detail_height = (details.len() as u16)
             .min(4)
             .min(pgn_panel.height.saturating_sub(3));
-        let panels = Layout::vertical([Constraint::Length(detail_height), Constraint::Min(0)])
+        let (engine_panel_area, detail_area, tree_area) = if app.engine.enabled {
+            let panels = Layout::vertical([
+                Constraint::Length(4),
+                Constraint::Length(detail_height),
+                Constraint::Min(0),
+            ])
             .split(pgn_panel);
-        frame.render_widget(Paragraph::new(details), panels[0]);
-        let visible_rows = panels[1].height.saturating_sub(2) as usize;
+            (Some(panels[0]), panels[1], panels[2])
+        } else {
+            let panels = Layout::vertical([Constraint::Length(detail_height), Constraint::Min(0)])
+                .split(pgn_panel);
+            (None, panels[0], panels[1])
+        };
+        if let Some(area) = engine_panel_area {
+            engine_panel::draw_horizontal(frame, area, &app.engine, theme);
+        }
+        frame.render_widget(Paragraph::new(details), detail_area);
+        let visible_rows = tree_area.height.saturating_sub(2) as usize;
         let scroll = selected_row
             .saturating_sub(visible_rows.saturating_sub(1))
             .min(u16::MAX as usize) as u16;
@@ -747,7 +824,7 @@ fn draw(frame: &mut Frame, app: &mut App) {
                         .title(" Árbol de jugadas · [/] variantes ")
                         .borders(Borders::ALL),
                 ),
-            panels[1],
+            tree_area,
         );
     }
 
@@ -795,6 +872,23 @@ fn content_layout(area: Rect) -> (Rect, Rect) {
         let rows = Layout::vertical([Constraint::Length(26), Constraint::Min(0)]).split(area);
         (rows[0], rows[1])
     }
+}
+
+fn visible_comment(comment: &str) -> Option<String> {
+    let mut visible = String::with_capacity(comment.len());
+    let mut rest = comment;
+    while let Some(start) = ["[%cal", "[%csl"]
+        .iter()
+        .filter_map(|directive| rest.find(directive))
+        .min()
+    {
+        visible.push_str(&rest[..start]);
+        let end = rest[start..].find(']')?;
+        rest = &rest[start + end + 1..];
+    }
+    visible.push_str(rest);
+    let visible = visible.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!visible.is_empty()).then_some(visible)
 }
 
 #[cfg(test)]

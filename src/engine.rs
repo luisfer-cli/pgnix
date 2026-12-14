@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use shakmaty::{Chess, Color, EnPassantMode, Position, fen::Fen};
+use shakmaty::{Chess, Color, EnPassantMode, Position, fen::Fen, san::San, uci::UciMove};
 
 #[derive(Default)]
 pub(crate) struct Engine {
@@ -15,8 +15,10 @@ pub(crate) struct Engine {
     pub enabled: bool,
     pub status: String,
     pub evaluation: Option<String>,
+    pub principal_variation: Vec<String>,
     session: Option<Session>,
     position: Option<String>,
+    analysis_position: Option<Chess>,
 }
 
 struct Session {
@@ -44,8 +46,10 @@ impl Engine {
             enabled: false,
             status: "Desactivado".into(),
             evaluation: None,
+            principal_variation: Vec::new(),
             session: None,
             position: None,
+            analysis_position: None,
         }
     }
 
@@ -56,6 +60,7 @@ impl Engine {
             let _ = session.child.wait();
         }
         self.position = None;
+        self.analysis_position = None;
     }
 
     pub fn sync(&mut self, position: Option<&Chess>) {
@@ -70,6 +75,8 @@ impl Engine {
         }
         self.stop();
         self.evaluation = None;
+        self.principal_variation.clear();
+        self.analysis_position = Some(position.clone());
         // Remember failed starts as well, so an invalid path is not retried every frame.
         self.position = Some(fen.clone());
         let result = (|| -> std::io::Result<Session> {
@@ -148,6 +155,13 @@ impl Engine {
                 if let Some(score) = parse_score(&line, session.white_to_move) {
                     self.evaluation = Some(score);
                 }
+                if let Some(pv) = parse_principal_variation(&line) {
+                    self.principal_variation = self
+                        .analysis_position
+                        .as_ref()
+                        .map(|position| pv_to_san(position, &pv))
+                        .unwrap_or(pv);
+                }
             } else if session.stage == Stage::Searching && line.starts_with("bestmove ") {
                 session.stage = Stage::Done;
                 self.status = "Análisis completado".into();
@@ -207,6 +221,34 @@ fn parse_score(line: &str, white_to_move: bool) -> Option<String> {
     Some(format!("{score} · profundidad {depth}"))
 }
 
+fn parse_principal_variation(line: &str) -> Option<Vec<String>> {
+    let start = line.split_whitespace().position(|word| word == "pv")?;
+    let variation: Vec<_> = line
+        .split_whitespace()
+        .skip(start + 1)
+        .take(12)
+        .map(str::to_owned)
+        .collect();
+    (!variation.is_empty()).then_some(variation)
+}
+
+fn pv_to_san(position: &Chess, pv: &[String]) -> Vec<String> {
+    let mut position = position.clone();
+    pv.iter()
+        .map(|uci| {
+            let Ok(uci_move) = UciMove::from_ascii(uci.as_bytes()) else {
+                return uci.clone();
+            };
+            let Ok(mv) = uci_move.to_move(&position) else {
+                return uci.clone();
+            };
+            let san = San::from_move(&position, mv);
+            position.play_unchecked(mv);
+            san.to_string()
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -219,6 +261,26 @@ mod tests {
         assert_eq!(
             parse_score("info depth 7 score mate -3", false).as_deref(),
             Some("#+3 · profundidad 7")
+        );
+    }
+
+    #[test]
+    fn keeps_the_engine_principal_variation() {
+        assert_eq!(
+            parse_principal_variation("info depth 12 score cp 34 pv e2e4 e7e5 g1f3"),
+            Some(vec!["e2e4".into(), "e7e5".into(), "g1f3".into()])
+        );
+        assert_eq!(parse_principal_variation("info depth 12 score cp 34"), None);
+    }
+
+    #[test]
+    fn converts_principal_variation_to_san() {
+        assert_eq!(
+            pv_to_san(
+                &Chess::default(),
+                &["e2e4".into(), "e7e5".into(), "g1f3".into()]
+            ),
+            ["e4", "e5", "Nf3"]
         );
     }
 

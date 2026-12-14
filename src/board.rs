@@ -39,6 +39,7 @@ pub(crate) struct Board<'a> {
     pub(crate) position: &'a Chess,
     pub(crate) annotations: &'a Annotations,
     pub(crate) theme: &'a Theme,
+    pub(crate) flipped: bool,
 }
 
 impl Widget for Board<'_> {
@@ -49,12 +50,17 @@ impl Widget for Board<'_> {
         }
 
         for display_rank in 0..8u16 {
-            let rank = 7 - display_rank as u32;
             for file in 0..8u16 {
+                let rank = if self.flipped {
+                    display_rank as u32
+                } else {
+                    7 - display_rank as u32
+                };
+                let board_file = if self.flipped { 7 - file } else { file };
                 let Some(square_area) = square_rect(area, file, display_rank) else {
                     continue;
                 };
-                let background = if (rank + file as u32).is_multiple_of(2) {
+                let background = if (rank + board_file as u32).is_multiple_of(2) {
                     self.theme.dark_square
                 } else {
                     self.theme.light_square
@@ -67,18 +73,23 @@ impl Widget for Board<'_> {
             }
         }
         for mark in &self.annotations.squares {
-            let (x, y) = square_center(area, mark.square);
+            let (x, y) = square_center_oriented(area, mark.square, self.flipped);
             let style = Style::default().fg(self.theme.annotation(mark.color));
             for (dx, dy) in [(-2, -1), (2, -1), (-2, 1), (2, 1)] {
                 buf.set_string((x + dx) as u16, (y + dy) as u16, "+", style);
             }
         }
         for arrow in &self.annotations.arrows {
-            draw_arrow(buf, area, arrow, self.theme);
+            draw_arrow(buf, area, arrow, self.theme, self.flipped);
         }
         for display_rank in 0..8u16 {
-            let rank = 7 - display_rank as u32;
             for file in 0..8u16 {
+                let rank = if self.flipped {
+                    display_rank as u32
+                } else {
+                    7 - display_rank as u32
+                };
+                let file = if self.flipped { 7 - file } else { file };
                 let square = Square::from_coords(ChessFile::new(file as u32), Rank::new(rank));
                 if let Some(piece) = self.position.board().piece_at(square)
                     && let Some(square_area) = square_rect(area, file, display_rank)
@@ -90,24 +101,37 @@ impl Widget for Board<'_> {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn square_center(area: Rect, square: Square) -> (i32, i32) {
+    square_center_oriented(area, square, false)
+}
+
+pub(crate) fn square_center_oriented(area: Rect, square: Square, flipped: bool) -> (i32, i32) {
     let algebraic = square.to_string();
     let bytes = algebraic.as_bytes();
     let file = u16::from(bytes[0] - b'a');
     let rank = u16::from(bytes[1] - b'1');
     let (x, y, width, height) = board_metrics(area).expect("board area was validated");
+    let display_file = if flipped { 7 - file } else { file };
+    let display_rank = if flipped { rank } else { 7 - rank };
     (
-        i32::from(x + file * width + width / 2),
-        i32::from(y + (7 - rank) * height + height / 2),
+        i32::from(x + display_file * width + width / 2),
+        i32::from(y + display_rank * height + height / 2),
     )
 }
 
-pub(crate) fn draw_arrow(buf: &mut Buffer, area: Rect, arrow: &Arrow, theme: &Theme) {
+pub(crate) fn draw_arrow(
+    buf: &mut Buffer,
+    area: Rect,
+    arrow: &Arrow,
+    theme: &Theme,
+    flipped: bool,
+) {
     if arrow.from == arrow.to {
         return;
     }
-    let (start_x, start_y) = square_center(area, arrow.from);
-    let (end_x, end_y) = square_center(area, arrow.to);
+    let (start_x, start_y) = square_center_oriented(area, arrow.from, flipped);
+    let (end_x, end_y) = square_center_oriented(area, arrow.to, flipped);
     let x1 = f64::from(start_x - i32::from(area.x));
     let y1 = f64::from(area.height - 1) - f64::from(start_y - i32::from(area.y));
     let x2 = f64::from(end_x - i32::from(area.x));

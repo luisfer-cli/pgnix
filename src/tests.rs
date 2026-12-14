@@ -168,6 +168,7 @@ fn board_uses_configured_colors() {
         position: &Chess::default(),
         annotations: &annotations,
         theme: &theme,
+        flipped: false,
     }
     .render(area, &mut buffer);
     let (x, y) = square_center(area, Square::A1);
@@ -205,6 +206,16 @@ fn layout_keeps_board_compact_and_shows_pgn() {
         assert!(board.width >= 42);
         assert!(pgn.width > 0 && pgn.height >= 3);
     }
+}
+
+#[test]
+fn hides_visual_annotation_directives_but_keeps_comment_text() {
+    assert_eq!(visible_comment("[%cal Ge2e4]"), None);
+    assert_eq!(
+        visible_comment("Buena jugada [%cal Ge2e4]"),
+        Some("Buena jugada".into())
+    );
+    assert_eq!(visible_comment("[%csl Ra1] [%cal Gc1c2]"), None);
 }
 
 #[test]
@@ -270,6 +281,7 @@ fn board_uses_terminal_palette_and_marks_empty_squares() {
         position: &Chess::default(),
         annotations: &annotations,
         theme: &Theme::default(),
+        flipped: false,
     }
     .render(area, &mut buffer);
     let (x, y) = square_center(area, Square::A4);
@@ -297,6 +309,7 @@ fn canvas_arrow_preserves_pieces_and_board_background() {
         position: &Chess::default(),
         annotations: &annotations,
         theme: &Theme::default(),
+        flipped: false,
     }
     .render(area, &mut buffer);
     let (x, y) = square_center(area, Square::C1);
