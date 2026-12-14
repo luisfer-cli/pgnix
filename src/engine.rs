@@ -245,7 +245,7 @@ impl Drop for Engine {
     }
 }
 
-fn parse_score(line: &str, white_to_move: bool) -> Option<String> {
+pub(crate) fn parse_score(line: &str, white_to_move: bool) -> Option<String> {
     let words: Vec<_> = line.split_whitespace().collect();
     let i = words.iter().position(|&word| word == "score")?;
     let value: i32 = words.get(i + 2)?.parse().ok()?;

@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-use pgn_reader::{RawComment, RawTag, Reader, SanPlus, Skip, Visitor};
+use pgn_reader::{Nag, RawComment, RawTag, Reader, SanPlus, Skip, Visitor};
 use shakmaty::{CastlingMode, Chess, File as ChessFile, Position, Rank, Square, fen::Fen};
 
 #[derive(Clone)]
@@ -27,6 +27,7 @@ pub(crate) struct MoveNode {
     pub(crate) position: Chess,
     pub(crate) comments: Vec<String>,
     pub(crate) annotations: Annotations,
+    pub(crate) nags: Vec<u8>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -71,25 +72,67 @@ impl Game {
     }
 
     pub(crate) fn matches(&self, query: &str) -> bool {
-        let query = query.to_lowercase();
-        if let Some((field, value)) = query.split_once(':') {
-            let field = match field.trim() {
-                "white" | "blancas" => "White",
-                "black" | "negras" => "Black",
-                "event" | "evento" => "Event",
-                "site" | "lugar" => "Site",
-                "date" | "fecha" => "Date",
-                "result" | "resultado" => "Result",
-                "round" | "ronda" => "Round",
-                field => field,
-            };
-            return self.tags.iter().any(|(key, tag)| {
-                key.eq_ignore_ascii_case(field) && tag.to_lowercase().contains(value.trim())
-            });
+        query.split_whitespace().all(|term| self.matches_term(term))
+    }
+
+    fn matches_term(&self, term: &str) -> bool {
+        let Some((field, value)) = term.split_once(':') else {
+            let value = term.to_lowercase();
+            return self
+                .tags
+                .values()
+                .any(|tag| tag.to_lowercase().contains(&value));
+        };
+        let field = field.trim().to_ascii_lowercase();
+        let value = value.trim().to_ascii_lowercase();
+        let tag_name = match field.as_str() {
+            "white" | "blancas" => "White",
+            "black" | "negras" => "Black",
+            "event" | "evento" => "Event",
+            "site" | "lugar" => "Site",
+            "date" | "fecha" => "Date",
+            "result" | "resultado" => "Result",
+            "round" | "ronda" => "Round",
+            "eco" => "ECO",
+            "opening" | "apertura" => "Opening",
+            "elo" => {
+                if let Some(minimum) = value.strip_suffix('+').and_then(|n| n.parse::<u32>().ok()) {
+                    return ["WhiteElo", "BlackElo"]
+                        .iter()
+                        .any(|key| self.tag(key).parse::<u32>().is_ok_and(|elo| elo >= minimum));
+                }
+                return ["WhiteElo", "BlackElo"]
+                    .iter()
+                    .any(|key| self.tag_matches(key, &value));
+            }
+            "whiteelo" | "elo_blancas" => "WhiteElo",
+            "blackelo" | "elo_negras" => "BlackElo",
+            _ => return self.tag_matches(field.as_str(), &value),
+        };
+        if (field == "date" || field == "fecha")
+            && let Some((start, end)) = value.split_once("..")
+        {
+            let date = self.tag(tag_name).to_ascii_lowercase();
+            return (start.is_empty() || date.as_str() >= start)
+                && (end.is_empty() || date.as_str() <= end || date.starts_with(end));
         }
+        if matches!(
+            field.as_str(),
+            "elo" | "whiteelo" | "blackelo" | "elo_blancas" | "elo_negras"
+        ) && let Some(minimum) = value.strip_suffix('+').and_then(|n| n.parse::<u32>().ok())
+        {
+            return self
+                .tag(tag_name)
+                .parse::<u32>()
+                .is_ok_and(|elo| elo >= minimum);
+        }
+        self.tag_matches(tag_name, &value)
+    }
+
+    fn tag_matches(&self, key: &str, value: &str) -> bool {
         self.tags
-            .values()
-            .any(|value| value.to_lowercase().contains(&query))
+            .iter()
+            .any(|(name, tag)| name.eq_ignore_ascii_case(key) && tag.to_lowercase().contains(value))
     }
 
     pub(crate) fn pgn(&self) -> String {
@@ -126,6 +169,9 @@ fn write_node(game: &Game, node: usize, output: &mut String) {
     let current = &game.nodes[node];
     if let Some(san) = &current.san {
         output.push_str(san);
+        for nag in &current.nags {
+            output.push_str(&format!(" ${nag}"));
+        }
         for comment in &current.comments {
             output.push_str(" {");
             output.push_str(comment);
@@ -190,6 +236,7 @@ impl Visitor for GameVisitor {
                     position: position.clone(),
                     comments: Vec::new(),
                     annotations: Annotations::default(),
+                    nags: Vec::new(),
                 }],
             },
             position,
@@ -214,6 +261,7 @@ impl Visitor for GameVisitor {
                         position: building.position.clone(),
                         comments: Vec::new(),
                         annotations: Annotations::default(),
+                        nags: Vec::new(),
                     });
                     building.game.nodes[parent].children.push(node);
                     building.node = node;
@@ -243,6 +291,13 @@ impl Visitor for GameVisitor {
             if building.variation_stack.is_empty() {
                 parse_annotations(&text, &mut building.game.annotations[building.ply]);
             }
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn nag(&mut self, movetext: &mut Self::Movetext, nag: Nag) -> ControlFlow<Self::Output> {
+        if let Ok(building) = movetext {
+            building.game.nodes[building.node].nags.push(nag.0);
         }
         ControlFlow::Continue(())
     }

@@ -3,6 +3,7 @@ mod cli;
 mod config;
 mod engine;
 mod engine_panel;
+mod full_analysis;
 mod game;
 mod theme;
 
@@ -25,6 +26,11 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{self, Cursor, Write},
     path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{Receiver, TryRecvError},
+    },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -34,7 +40,7 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Color as UiColor, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap},
+    widgets::{Block, Borders, Clear, Gauge, List, ListItem, ListState, Paragraph, Wrap},
 };
 use shakmaty::{Position, san::San};
 
@@ -98,8 +104,22 @@ fn tree_lines(game: &Game, current: usize, theme: &Theme) -> (Vec<Line<'static>>
             prefix
         ))];
         let move_span = |index: usize| {
+            let san = game.nodes[index].san.clone().unwrap_or_else(|| "?".into());
+            let nags = game.nodes[index]
+                .nags
+                .iter()
+                .filter_map(|nag| match nag {
+                    1 => Some("!"),
+                    2 => Some("?"),
+                    3 => Some("!!"),
+                    4 => Some("??"),
+                    5 => Some("!?"),
+                    6 => Some("?!"),
+                    _ => None,
+                })
+                .collect::<String>();
             Span::styled(
-                game.nodes[index].san.clone().unwrap_or_else(|| "?".into()),
+                format!("{san}{nags}"),
                 if index == current {
                     selection_style(theme)
                 } else {
@@ -148,6 +168,47 @@ fn node_depth(game: &Game, mut node: usize) -> usize {
     depth
 }
 
+fn input_backspace(input: &mut String, cursor: &mut usize) {
+    if *cursor == 0 {
+        return;
+    }
+    let previous = input[..*cursor]
+        .char_indices()
+        .next_back()
+        .map(|(index, _)| index)
+        .unwrap_or(0);
+    input.replace_range(previous..*cursor, "");
+    *cursor = previous;
+}
+
+fn input_delete(input: &mut String, cursor: usize) {
+    if cursor >= input.len() {
+        return;
+    }
+    let next = input[cursor..]
+        .char_indices()
+        .nth(1)
+        .map(|(offset, _)| cursor + offset)
+        .unwrap_or(input.len());
+    input.replace_range(cursor..next, "");
+}
+
+fn input_move_left(input: &str, cursor: &mut usize) {
+    *cursor = input[..*cursor]
+        .char_indices()
+        .next_back()
+        .map(|(index, _)| index)
+        .unwrap_or(0);
+}
+
+fn input_move_right(input: &str, cursor: &mut usize) {
+    *cursor = input[*cursor..]
+        .char_indices()
+        .nth(1)
+        .map(|(offset, _)| *cursor + offset)
+        .unwrap_or(input.len());
+}
+
 fn preview_line_position(
     start: &shakmaty::Chess,
     line: &[String],
@@ -170,7 +231,7 @@ fn visible_comment(comment: &str) -> Option<String> {
     let mut visible = String::with_capacity(comment.len());
     let mut rest = comment;
     loop {
-        let start = ["[%cal", "[%csl"]
+        let start = ["[%cal", "[%csl", "[%eval"]
             .iter()
             .filter_map(|directive| rest.find(directive))
             .min();
@@ -187,6 +248,126 @@ fn visible_comment(comment: &str) -> Option<String> {
     }
     let visible = visible.split_whitespace().collect::<Vec<_>>().join(" ");
     (!visible.is_empty()).then_some(visible)
+}
+
+fn evaluation_comment(comments: &[String]) -> Option<String> {
+    let mut evaluation = None;
+    for comment in comments {
+        let mut rest = comment.as_str();
+        while let Some(start) = rest.find("[%eval") {
+            rest = &rest[start + "[%eval".len()..];
+            let Some(end) = rest.find(']') else {
+                break;
+            };
+            let value = rest[..end].trim();
+            if !value.is_empty() {
+                let (score, depth) = value
+                    .split_once(',')
+                    .map(|(score, depth)| (score.trim(), Some(depth.trim())))
+                    .unwrap_or((value, None));
+                evaluation = Some(match depth {
+                    Some(depth) if !depth.is_empty() => {
+                        format!("Evaluación: {score} · profundidad {depth}")
+                    }
+                    _ => format!("Evaluación: {score}"),
+                });
+            }
+            rest = &rest[end + 1..];
+        }
+    }
+    evaluation
+}
+
+fn remove_eval_directive(comment: &str) -> String {
+    let mut output = String::with_capacity(comment.len());
+    let mut rest = comment;
+    loop {
+        let Some(start) = rest.find("[%eval") else {
+            output.push_str(rest);
+            break;
+        };
+        output.push_str(&rest[..start]);
+        let Some(end) = rest[start..].find(']') else {
+            output.push_str(&rest[start..]);
+            break;
+        };
+        rest = &rest[start + end + 1..];
+    }
+    output.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn apply_game_evaluations(game: &mut Game, evaluations: Vec<Option<String>>) -> usize {
+    let mut annotated = 0;
+    let mut node_index = 0;
+    for (position_index, evaluation) in evaluations.into_iter().enumerate() {
+        if let Some(evaluation) = evaluation {
+            let node = &mut game.nodes[node_index];
+            let mut comments = Vec::new();
+            for comment in &node.comments {
+                let comment = remove_eval_directive(comment);
+                if !comment.trim().is_empty() {
+                    comments.push(comment);
+                }
+            }
+            comments.push(format!("[%eval {evaluation}]"));
+            node.comments = comments;
+            annotated += 1;
+        }
+        if position_index + 1 < game.positions.len() {
+            let Some(&next) = game.nodes[node_index].children.first() else {
+                break;
+            };
+            node_index = next;
+        }
+    }
+    annotated
+}
+
+fn parse_eval_value(comments: &[String]) -> Option<f32> {
+    comments
+        .iter()
+        .flat_map(|comment| comment.split("[%eval").skip(1))
+        .filter_map(|rest| rest.split_once(']').map(|(value, _)| value.trim()))
+        .last()
+        .and_then(|value| {
+            let value = value.split(',').next().unwrap_or(value).trim();
+            if let Some(mate) = value.strip_prefix('#') {
+                let mate = mate.parse::<i32>().ok()?;
+                Some(if mate < 0 { -1000.0 } else { 1000.0 })
+            } else {
+                value.parse::<f32>().ok()
+            }
+        })
+}
+
+fn classify_analysis_errors(game: &Game) -> Vec<AnalysisError> {
+    game.nodes
+        .iter()
+        .enumerate()
+        .filter_map(|(index, node)| {
+            let parent = node.parent?;
+            let before = parse_eval_value(&game.nodes[parent].comments)?;
+            let after = parse_eval_value(&node.comments)?;
+            let loss = match game.nodes[parent].position.turn() {
+                shakmaty::Color::White => before - after,
+                shakmaty::Color::Black => after - before,
+            };
+            let kind = if loss >= 2.0 {
+                "Error grave"
+            } else if loss >= 1.0 {
+                "Error"
+            } else if loss >= 0.5 {
+                "Imprecisión"
+            } else {
+                return None;
+            };
+            Some(AnalysisError {
+                node: index,
+                kind,
+                loss,
+            })
+        })
+        .collect()
 }
 
 struct App {
@@ -207,6 +388,7 @@ struct App {
     search: String,
     filtered: Vec<usize>,
     input: String,
+    input_cursor: usize,
     message: String,
     engine: engine::Engine,
     flipped: bool,
@@ -220,13 +402,57 @@ struct App {
     engine_preview: Option<usize>,
     metadata_scroll: u16,
     marked_games: BTreeSet<usize>,
+    full_analysis: Option<FullAnalysis>,
+    position_filter: Option<shakmaty::Chess>,
+    opening_explorer: Option<OpeningExplorer>,
+    analysis_errors: Vec<AnalysisError>,
+    next_analysis_error: usize,
+    analysis_game: Option<usize>,
+    comment_scroll: u16,
 }
 
 struct MetadataPopup {
     new_game: bool,
+    engine_config: bool,
     fields: Vec<(String, String)>,
     selected: usize,
     cursor: usize,
+}
+
+struct FullAnalysis {
+    game_index: usize,
+    receiver: Receiver<full_analysis::Event>,
+    canceled: Arc<AtomicBool>,
+    completed: usize,
+    total: usize,
+}
+
+#[derive(Default)]
+struct OpeningExplorer {
+    rows: Vec<OpeningMove>,
+    selected: usize,
+}
+
+#[derive(Default)]
+struct OpeningMove {
+    san: String,
+    games: usize,
+    white_wins: usize,
+    draws: usize,
+    black_wins: usize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct AnalysisError {
+    node: usize,
+    kind: &'static str,
+    loss: f32,
+}
+
+impl Drop for FullAnalysis {
+    fn drop(&mut self) {
+        self.canceled.store(true, Ordering::Relaxed);
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -266,6 +492,7 @@ impl App {
             search: String::new(),
             filtered: (0..game_count).collect(),
             input: String::new(),
+            input_cursor: 0,
             message: "↑/↓ elegir · Enter abrir · a añadir · e editar · d eliminar · / buscar"
                 .into(),
             engine: engine::Engine::new(),
@@ -280,6 +507,13 @@ impl App {
             engine_preview: None,
             metadata_scroll: 0,
             marked_games: BTreeSet::new(),
+            full_analysis: None,
+            position_filter: None,
+            opening_explorer: None,
+            analysis_errors: Vec::new(),
+            next_analysis_error: 0,
+            analysis_game: None,
+            comment_scroll: 0,
         }
     }
 
@@ -298,6 +532,7 @@ impl App {
         self.selected = self.filtered[next];
         self.ply = 0;
         self.node = 0;
+        self.comment_scroll = 0;
         self.list.select(Some(next));
     }
 
@@ -307,12 +542,14 @@ impl App {
             if let Some(&next) = game.nodes[self.node].children.first() {
                 self.node = next;
                 self.ply += 1;
+                self.comment_scroll = 0;
             }
         } else if delta < 0
             && let Some(parent) = game.nodes[self.node].parent
         {
             self.node = parent;
             self.ply = self.ply.saturating_sub(1);
+            self.comment_scroll = 0;
         }
     }
 
@@ -349,6 +586,7 @@ impl App {
         };
         self.node = next;
         self.ply = node_depth(game, next);
+        self.comment_scroll = 0;
         self.message = "Saltó a la siguiente posición anotada".into();
     }
 
@@ -361,6 +599,7 @@ impl App {
         if let Some(index) = siblings.iter().position(|&node| node == self.node) {
             let next = index.saturating_add_signed(delta).min(siblings.len() - 1);
             self.node = siblings[next];
+            self.comment_scroll = 0;
         }
     }
 
@@ -369,7 +608,12 @@ impl App {
             .games
             .iter()
             .enumerate()
-            .filter(|(_, game)| self.search.trim().is_empty() || game.matches(self.search.trim()))
+            .filter(|(_, game)| {
+                (self.search.trim().is_empty() || game.matches(self.search.trim()))
+                    && self.position_filter.as_ref().is_none_or(|position| {
+                        game.nodes.iter().any(|node| node.position == *position)
+                    })
+            })
             .map(|(index, _)| index)
             .collect();
         self.sort_filtered();
@@ -383,6 +627,79 @@ impl App {
             self.list.select(None);
             self.message = "Sin coincidencias".into();
         }
+    }
+
+    fn search_current_position(&mut self) {
+        if self.screen != Screen::Game {
+            return;
+        }
+        self.position_filter = Some(self.games[self.selected].nodes[self.node].position.clone());
+        self.screen = Screen::Games;
+        self.apply_search();
+        self.message = format!(
+            "Búsqueda por posición: {} partidas · filtros PGN combinables",
+            self.filtered.len()
+        );
+    }
+
+    fn clear_position_search(&mut self) {
+        self.position_filter = None;
+        self.apply_search();
+    }
+
+    fn open_opening_explorer(&mut self) {
+        let position = &self.games[self.selected].nodes[self.node].position;
+        let mut rows = std::collections::BTreeMap::<String, OpeningMove>::new();
+        for game in &self.games {
+            let mut seen = BTreeSet::new();
+            for node in &game.nodes {
+                if node.position != *position {
+                    continue;
+                }
+                for &child in &node.children {
+                    let Some(san) = game.nodes[child].san.as_deref() else {
+                        continue;
+                    };
+                    if !seen.insert(san.to_owned()) {
+                        continue;
+                    }
+                    let row = rows.entry(san.to_owned()).or_default();
+                    row.san = san.to_owned();
+                    row.games += 1;
+                    match game.tag("Result") {
+                        "1-0" => row.white_wins += 1,
+                        "0-1" => row.black_wins += 1,
+                        "1/2-1/2" => row.draws += 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        let mut rows = rows.into_values().collect::<Vec<_>>();
+        rows.sort_by(|a, b| b.games.cmp(&a.games).then_with(|| a.san.cmp(&b.san)));
+        self.opening_explorer = Some(OpeningExplorer { rows, selected: 0 });
+    }
+
+    fn jump_analysis_error(&mut self) {
+        if self.analysis_game != Some(self.selected) {
+            self.message = "Esta partida aún no tiene revisión del motor".into();
+            return;
+        }
+        if self.analysis_errors.is_empty() {
+            self.message = "No hay errores analizados en esta partida".into();
+            return;
+        }
+        let error = &self.analysis_errors[self.next_analysis_error % self.analysis_errors.len()];
+        self.node = error.node;
+        self.ply = node_depth(&self.games[self.selected], self.node);
+        self.message = format!(
+            "{}: pérdida estimada de {:.2} peones · {}/{}",
+            error.kind,
+            error.loss,
+            self.next_analysis_error % self.analysis_errors.len() + 1,
+            self.analysis_errors.len()
+        );
+        self.next_analysis_error = (self.next_analysis_error + 1) % self.analysis_errors.len();
     }
 
     fn sort_filtered(&mut self) {
@@ -448,6 +765,111 @@ impl App {
         };
     }
 
+    fn start_full_analysis(&mut self) {
+        if self.full_analysis.is_some() {
+            self.message = "Ya hay un análisis en curso".into();
+            return;
+        }
+        if self.engine.path.is_empty() {
+            self.message = "Configura primero un motor UCI en :motor ruta".into();
+            return;
+        }
+        let game_index = self.selected;
+        let positions = self.games[game_index].positions.clone();
+        let (receiver, canceled) = full_analysis::start(
+            self.engine.path.clone(),
+            positions.clone(),
+            self.engine.depth,
+            self.engine.threads,
+            self.engine.hash_mb,
+        );
+        self.full_analysis = Some(FullAnalysis {
+            game_index,
+            receiver,
+            canceled,
+            completed: 0,
+            total: positions.len(),
+        });
+        self.message = format!(
+            "Analizando partida completa: {} posiciones",
+            positions.len()
+        );
+    }
+
+    fn poll_full_analysis(&mut self) {
+        let mut events = Vec::new();
+        let mut disconnected = false;
+        if let Some(job) = &self.full_analysis {
+            loop {
+                match job.receiver.try_recv() {
+                    Ok(event) => events.push(event),
+                    Err(TryRecvError::Empty) => break,
+                    Err(TryRecvError::Disconnected) => {
+                        disconnected = true;
+                        break;
+                    }
+                }
+            }
+        }
+        let mut finished = None;
+        for event in events {
+            match event {
+                full_analysis::Event::Progress { completed, total } => {
+                    if let Some(job) = &mut self.full_analysis {
+                        job.completed = completed;
+                        job.total = total;
+                    }
+                }
+                full_analysis::Event::Finished(result) => finished = Some(result),
+            }
+        }
+        if disconnected && finished.is_none() {
+            finished = Some(Err("el proceso de análisis terminó inesperadamente".into()));
+        }
+        let Some(result) = finished else {
+            return;
+        };
+        let Some(job) = self.full_analysis.take() else {
+            return;
+        };
+        match result {
+            Ok(evaluations) => {
+                self.push_undo();
+                let annotated =
+                    apply_game_evaluations(&mut self.games[job.game_index], evaluations);
+                self.analysis_errors = classify_analysis_errors(&self.games[job.game_index]);
+                self.next_analysis_error = 0;
+                self.analysis_game = Some(job.game_index);
+                self.selected = job.game_index;
+                match self.refresh_draft() {
+                    Ok(()) => {
+                        let blunders = self
+                            .analysis_errors
+                            .iter()
+                            .filter(|error| error.kind == "Error grave")
+                            .count();
+                        let mistakes = self
+                            .analysis_errors
+                            .iter()
+                            .filter(|error| error.kind == "Error")
+                            .count();
+                        let inaccuracies = self
+                            .analysis_errors
+                            .iter()
+                            .filter(|error| error.kind == "Imprecisión")
+                            .count();
+                        self.message = format!(
+                            "Análisis: {annotated}/{} evals · {blunders} graves · {mistakes} errores · {inaccuracies} imprecisiones · x para revisar · :w guardar",
+                            job.total,
+                        )
+                    }
+                    Err(error) => self.message = format!("No se pudo aplicar el análisis: {error}"),
+                }
+            }
+            Err(error) => self.message = error,
+        }
+    }
+
     fn add_move(&mut self, notation: &str) -> Result<(), String> {
         let parent = self.node;
         let san = San::from_ascii(notation.as_bytes()).map_err(|e| format!("SAN inválido: {e}"))?;
@@ -475,6 +897,7 @@ impl App {
             position,
             comments: Vec::new(),
             annotations: Annotations::default(),
+            nags: Vec::new(),
         });
         game.nodes[parent].children.push(node);
         self.node = node;
@@ -547,6 +970,28 @@ impl App {
         let node = &mut self.games[self.selected].nodes[self.node];
         parse_annotations(&comment, &mut node.annotations);
         node.comments.push(comment);
+        self.refresh_draft()
+    }
+
+    fn add_nag(&mut self, glyph: &str) -> Result<(), String> {
+        let nag = match glyph {
+            "!" => 1,
+            "?" => 2,
+            "!!" => 3,
+            "??" => 4,
+            "!?" => 5,
+            "?!" => 6,
+            _ => return Err("NAG válido: !, ?, !!, ??, !? o ?!".into()),
+        };
+        if self.node == 0 {
+            return Err("selecciona una jugada para anotarla".into());
+        }
+        let nags = &self.games[self.selected].nodes[self.node].nags;
+        if nags.contains(&nag) {
+            return Err("esa anotación ya está en la jugada".into());
+        }
+        self.push_undo();
+        self.games[self.selected].nodes[self.node].nags.push(nag);
         self.refresh_draft()
     }
 
@@ -647,10 +1092,73 @@ impl App {
             .collect();
         self.popup = Some(MetadataPopup {
             new_game,
+            engine_config: false,
             fields,
             selected: 0,
             cursor: 0,
         });
+    }
+
+    fn open_engine_popup(&mut self) {
+        self.popup = Some(MetadataPopup {
+            new_game: false,
+            engine_config: true,
+            fields: vec![
+                ("Ejecutable UCI".into(), self.engine.path.clone()),
+                ("Profundidad (1-64)".into(), self.engine.depth.to_string()),
+                ("Hilos (1-64)".into(), self.engine.threads.to_string()),
+                ("Hash MB (16-4096)".into(), self.engine.hash_mb.to_string()),
+                ("Variantes (1-8)".into(), self.engine.multipv.to_string()),
+            ],
+            selected: 0,
+            cursor: self.engine.path.len(),
+        });
+    }
+
+    fn commit_engine_popup(&mut self) -> Result<(), String> {
+        let popup = self.popup.take().ok_or("configuración no disponible")?;
+        let value = |index: usize| popup.fields[index].1.trim();
+        let path = value(0);
+        if path.is_empty() {
+            return Err("indica la ruta o el nombre del ejecutable UCI".into());
+        }
+        let depth = value(1)
+            .parse::<u8>()
+            .ok()
+            .filter(|n| (1..=64).contains(n))
+            .ok_or("la profundidad debe estar entre 1 y 64")?;
+        let threads = value(2)
+            .parse::<u8>()
+            .ok()
+            .filter(|n| (1..=64).contains(n))
+            .ok_or("los hilos deben estar entre 1 y 64")?;
+        let hash_mb = value(3)
+            .parse::<u16>()
+            .ok()
+            .filter(|n| (16..=4096).contains(n))
+            .ok_or("Hash debe estar entre 16 y 4096 MB")?;
+        let multipv = value(4)
+            .parse::<u8>()
+            .ok()
+            .filter(|n| (1..=8).contains(n))
+            .ok_or("las variantes deben estar entre 1 y 8")?;
+        let config = config::Config {
+            engine_path: path.to_owned(),
+            engine_depth: depth,
+            engine_enabled: self.engine.enabled,
+            engine_threads: threads,
+            engine_hash_mb: hash_mb,
+            engine_multipv: multipv,
+        };
+        config::save(&config).map_err(|error| format!("no se guardó la configuración: {error}"))?;
+        self.engine.stop();
+        self.engine.path = config.engine_path;
+        self.engine.depth = depth;
+        self.engine.threads = threads;
+        self.engine.hash_mb = hash_mb;
+        self.engine.multipv = multipv;
+        self.message = "Motor UCI y recursos guardados".into();
+        Ok(())
     }
 
     fn commit_metadata_popup(&mut self) -> Result<(), String> {
@@ -849,6 +1357,7 @@ fn save_draft(app: &mut App) -> Result<(), Box<dyn Error>> {
 
 fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action> {
     loop {
+        app.poll_full_analysis();
         let position =
             (app.screen == Screen::Game).then(|| &app.games[app.selected].nodes[app.node].position);
         app.engine.sync(position);
@@ -860,6 +1369,46 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
         if let Event::Key(key) = event::read()?
             && key.kind == KeyEventKind::Press
         {
+            if let Some(job) = &app.full_analysis {
+                if key.code == KeyCode::Esc {
+                    job.canceled.store(true, Ordering::Relaxed);
+                    app.message = "Cancelando análisis…".into();
+                }
+                continue;
+            }
+            if app.opening_explorer.is_some() {
+                match key.code {
+                    KeyCode::Esc | KeyCode::Char('b') => app.opening_explorer = None,
+                    KeyCode::Up | KeyCode::Char('k') => {
+                        if let Some(explorer) = &mut app.opening_explorer {
+                            explorer.selected = explorer.selected.saturating_sub(1);
+                        }
+                    }
+                    KeyCode::Down | KeyCode::Char('j') => {
+                        if let Some(explorer) = &mut app.opening_explorer
+                            && !explorer.rows.is_empty()
+                        {
+                            explorer.selected =
+                                (explorer.selected + 1).min(explorer.rows.len() - 1);
+                        }
+                    }
+                    KeyCode::Enter => {
+                        let selected_san = app
+                            .opening_explorer
+                            .as_ref()
+                            .and_then(|explorer| explorer.rows.get(explorer.selected))
+                            .map(|row| row.san.clone());
+                        app.opening_explorer = None;
+                        if let Some(san) = selected_san
+                            && let Err(error) = app.add_move(&san)
+                        {
+                            app.message = error;
+                        }
+                    }
+                    _ => {}
+                }
+                continue;
+            }
             if app.mode == Mode::Command {
                 let command = app.command.get_or_insert_with(String::new);
                 match key.code {
@@ -885,6 +1434,10 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                             },
                             text if text.starts_with("export ") => {
                                 app.export_selected(text["export ".len()..].trim());
+                            }
+                            "posicion borrar" => {
+                                app.clear_position_search();
+                                app.message = "Filtro de posición eliminado".into();
                             }
                             "motor on" => {
                                 if app.engine.path.is_empty() {
@@ -912,6 +1465,7 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                                     }
                                 }
                             }
+                            "motor configurar" => app.open_engine_popup(),
                             "motor off" => {
                                 let config = config::Config {
                                     engine_path: app.engine.path.clone(),
@@ -1140,7 +1694,12 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                         popup.cursor += c.len_utf8();
                     }
                     KeyCode::Enter => {
-                        if let Err(error) = app.commit_metadata_popup() {
+                        let result = if popup.engine_config {
+                            app.commit_engine_popup()
+                        } else {
+                            app.commit_metadata_popup()
+                        };
+                        if let Err(error) = result {
                             app.message = error;
                         }
                     }
@@ -1203,16 +1762,26 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                 match key.code {
                     KeyCode::Esc => {
                         app.input.clear();
+                        app.input_cursor = 0;
                         app.mode = Mode::Normal;
                     }
                     KeyCode::Backspace => {
-                        app.input.pop();
+                        input_backspace(&mut app.input, &mut app.input_cursor);
                     }
-                    KeyCode::Char(c) => app.input.push(c),
+                    KeyCode::Delete => input_delete(&mut app.input, app.input_cursor),
+                    KeyCode::Left => input_move_left(&app.input, &mut app.input_cursor),
+                    KeyCode::Right => input_move_right(&app.input, &mut app.input_cursor),
+                    KeyCode::Home => app.input_cursor = 0,
+                    KeyCode::End => app.input_cursor = app.input.len(),
+                    KeyCode::Char(c) => {
+                        app.input.insert(app.input_cursor, c);
+                        app.input_cursor += c.len_utf8();
+                    }
                     KeyCode::Enter => {
                         app.search.clone_from(&app.input);
                         app.apply_search();
                         app.input.clear();
+                        app.input_cursor = 0;
                         app.mode = Mode::Normal;
                     }
                     _ => {}
@@ -1223,6 +1792,7 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                 match key.code {
                     KeyCode::Esc => {
                         app.input.clear();
+                        app.input_cursor = 0;
                         app.mode = Mode::Normal;
                         app.message = "Modo normal".into();
                     }
@@ -1230,10 +1800,18 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                     KeyCode::Right if app.input.is_empty() => app.move_ply(1),
                     KeyCode::Up if app.input.is_empty() => app.select_variation(-1),
                     KeyCode::Down if app.input.is_empty() => app.select_variation(1),
+                    KeyCode::Left => input_move_left(&app.input, &mut app.input_cursor),
+                    KeyCode::Right => input_move_right(&app.input, &mut app.input_cursor),
+                    KeyCode::Home => app.input_cursor = 0,
+                    KeyCode::End => app.input_cursor = app.input.len(),
                     KeyCode::Backspace => {
-                        app.input.pop();
+                        input_backspace(&mut app.input, &mut app.input_cursor);
                     }
-                    KeyCode::Char(c) => app.input.push(c),
+                    KeyCode::Delete => input_delete(&mut app.input, app.input_cursor),
+                    KeyCode::Char(c) => {
+                        app.input.insert(app.input_cursor, c);
+                        app.input_cursor += c.len_utf8();
+                    }
                     KeyCode::Enter => {
                         let input = app.input.trim().to_owned();
                         let result = if input == "/borrar!" {
@@ -1247,6 +1825,8 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                             app.edit_last_comment(value.trim().to_owned())
                         } else if let Some(value) = input.strip_prefix("/comentario ") {
                             app.add_comment(value.trim().to_owned())
+                        } else if let Some(value) = input.strip_prefix("/nag ") {
+                            app.add_nag(value.trim())
                         } else if let Some(value) = input.strip_prefix("/cabecera ") {
                             app.set_tag(value.trim())
                         } else if input.starts_with('/') {
@@ -1257,6 +1837,7 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                         match result {
                             Ok(()) => {
                                 app.input.clear();
+                                app.input_cursor = 0;
                                 app.message = "Cambio aplicado".into();
                             }
                             Err(error) => app.message = error,
@@ -1273,10 +1854,24 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                 }
                 KeyCode::Char('/') if app.screen == Screen::Games => {
                     app.input.clear();
+                    app.input_cursor = 0;
                     app.mode = Mode::Search;
                 }
                 KeyCode::Char('a') if app.screen == Screen::Games => {
                     app.open_metadata_popup(true);
+                }
+                KeyCode::Char('A') if app.screen == Screen::Games && !app.filtered.is_empty() => {
+                    app.start_full_analysis();
+                }
+                KeyCode::Char('M') => app.open_engine_popup(),
+                KeyCode::Char('p') if app.screen == Screen::Game => {
+                    app.search_current_position();
+                }
+                KeyCode::Char('b') if app.screen == Screen::Game => {
+                    app.open_opening_explorer();
+                }
+                KeyCode::Char('x') if app.screen == Screen::Game => {
+                    app.jump_analysis_error();
                 }
                 KeyCode::Char('e') if app.screen == Screen::Games && !app.filtered.is_empty() => {
                     app.open_metadata_popup(false);
@@ -1314,6 +1909,12 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                 },
                 KeyCode::PageDown if app.screen == Screen::Games => app.select_game(10),
                 KeyCode::PageUp if app.screen == Screen::Games => app.select_game(-10),
+                KeyCode::PageDown if app.screen == Screen::Game => {
+                    app.comment_scroll = app.comment_scroll.saturating_add(3);
+                }
+                KeyCode::PageUp if app.screen == Screen::Game => {
+                    app.comment_scroll = app.comment_scroll.saturating_sub(3);
+                }
                 KeyCode::Char('u') => app.undo_change(),
                 KeyCode::Char('U') => app.redo_change(),
                 KeyCode::Char('?') => app.show_help = !app.show_help,
@@ -1325,14 +1926,26 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                 KeyCode::Char('c') if app.screen == Screen::Game => {
                     app.mode = Mode::Insert;
                     app.input = "/comentario ".into();
+                    app.input_cursor = app.input.len();
                     app.message =
                         "Añade comentario o [%cal]/[%csl] · Enter aplicar · Esc cancelar".into();
                 }
                 KeyCode::Char('C') if app.screen == Screen::Game => {
                     app.mode = Mode::Insert;
-                    app.input = "/editar-comentario ".into();
-                    app.message =
-                        "Edita el último comentario de la posición · Enter aplicar".into();
+                    let previous = app.games[app.selected].nodes[app.node]
+                        .comments
+                        .last()
+                        .cloned();
+                    if let Some(previous) = previous {
+                        app.input = format!("/editar-comentario {previous}");
+                        app.input_cursor = app.input.len();
+                        app.message =
+                            "Edita el último comentario · Enter aplicar · Esc cancelar".into();
+                    } else {
+                        app.input = "/comentario ".into();
+                        app.input_cursor = app.input.len();
+                        app.message = "No había comentario; escribe uno nuevo".into();
+                    }
                 }
                 KeyCode::Char('r') if app.screen == Screen::Game => {
                     app.flipped = !app.flipped;
@@ -1427,28 +2040,40 @@ fn draw(frame: &mut Frame, app: &mut App) {
 
     if app.screen == Screen::Games {
         let (games_area, metadata_area) = games_layout(outer[1]);
+        let marked_background = if theme.selection_background == UiColor::Reset {
+            UiColor::Indexed(24)
+        } else {
+            theme.selection_background
+        };
         let items = app.filtered.iter().map(|&index| {
-            ListItem::new(format!(
-                "{} {:>4}  {} – {}  ·  {}",
-                if app.marked_games.contains(&index) {
-                    "[x]"
-                } else {
-                    "[ ]"
-                },
+            let marked = app.marked_games.contains(&index);
+            let marker = if marked { "◆" } else { " " };
+            let item = ListItem::new(format!(
+                "{marker} {:>4}  {} – {}  ·  {}",
                 index + 1,
                 app.games[index].tag("White"),
                 app.games[index].tag("Black"),
                 app.games[index].tag("Result")
-            ))
+            ));
+            if marked {
+                item.style(Style::default().fg(theme.foreground).bg(marked_background))
+            } else {
+                item
+            }
         });
         let list = List::new(items)
             .block(
                 Block::default()
                     .border_style(borders)
                     .title(format!(
-                        " Partidas ({}/{}) · Enter abrir ",
+                        " Partidas ({}/{}){} · Enter abrir ",
                         app.filtered.len(),
-                        app.games.len()
+                        app.games.len(),
+                        if app.position_filter.is_some() {
+                            " · posición"
+                        } else {
+                            ""
+                        }
                     ))
                     .borders(Borders::ALL),
             )
@@ -1499,41 +2124,38 @@ fn draw(frame: &mut Frame, app: &mut App) {
         );
         draw_player_labels(frame, board_area, game, app.flipped, theme);
         let (mut lines, selected_row) = tree_lines(game, app.node, theme);
-        let comment_lines = node
-            .comments
-            .iter()
-            .filter_map(|comment| visible_comment(comment))
-            .map(Line::from)
-            .collect::<Vec<_>>();
+        let mut comment_lines = evaluation_comment(&node.comments)
+            .map(|evaluation| {
+                vec![Line::styled(
+                    evaluation,
+                    Style::default()
+                        .fg(theme.title)
+                        .add_modifier(Modifier::BOLD),
+                )]
+            })
+            .unwrap_or_default();
+        comment_lines.extend(
+            node.comments
+                .iter()
+                .filter_map(|comment| visible_comment(comment))
+                .map(Line::from)
+                .collect::<Vec<_>>(),
+        );
         let show_comments = !comment_lines.is_empty();
         let mut constraints = Vec::new();
         if app.engine.enabled {
             constraints.push(Constraint::Length(7));
         }
+        constraints.push(Constraint::Min(0));
         if show_comments {
             constraints.push(Constraint::Length(
                 (comment_lines.len() as u16 + 2).clamp(3, 6),
             ));
         }
-        constraints.push(Constraint::Min(0));
         let panels = Layout::vertical(constraints).split(pgn_panel);
         let mut panel_index = 0;
         if app.engine.enabled {
             engine_panel::draw_horizontal(frame, panels[panel_index], &app.engine, theme);
-            panel_index += 1;
-        }
-        if show_comments {
-            frame.render_widget(
-                Paragraph::new(comment_lines)
-                    .wrap(Wrap { trim: false })
-                    .block(
-                        Block::default()
-                            .title(" Comentarios ")
-                            .borders(Borders::ALL)
-                            .border_style(borders),
-                    ),
-                panels[panel_index],
-            );
             panel_index += 1;
         }
         let tree_area = panels[panel_index];
@@ -1552,15 +2174,38 @@ fn draw(frame: &mut Frame, app: &mut App) {
                 ),
             tree_area,
         );
+        if show_comments {
+            frame.render_widget(
+                Paragraph::new(comment_lines)
+                    .scroll((app.comment_scroll, 0))
+                    .wrap(Wrap { trim: false })
+                    .block(
+                        Block::default()
+                            .title(" Comentarios ")
+                            .borders(Borders::ALL)
+                            .border_style(borders),
+                    ),
+                panels[panel_index + 1],
+            );
+        }
     }
 
     frame.render_widget(
         Paragraph::new(if app.mode == Mode::Command {
             format!(":{}", app.command.as_deref().unwrap_or_default())
         } else if app.mode == Mode::Search {
-            format!("/{}", app.input)
+            format!(
+                "/{}│{}",
+                &app.input[..app.input_cursor],
+                &app.input[app.input_cursor..]
+            )
         } else if app.mode == Mode::Insert {
-            format!(" INSERT {}  ·  {}", app.input, app.message)
+            format!(
+                " INSERT {}│{}  ·  {}",
+                &app.input[..app.input_cursor],
+                &app.input[app.input_cursor..],
+                app.message
+            )
         } else {
             format!(
                 " NORMAL{} · {}",
@@ -1595,14 +2240,92 @@ fn draw(frame: &mut Frame, app: &mut App) {
             theme,
         );
     }
+    if let Some(job) = &app.full_analysis {
+        let ratio = if job.total == 0 {
+            0.0
+        } else {
+            job.completed as f64 / job.total as f64
+        };
+        let width = 66.min(frame.area().width.saturating_sub(4));
+        let progress_area = Rect {
+            x: frame.area().x + (frame.area().width - width) / 2,
+            y: frame.area().y + frame.area().height / 2,
+            width,
+            height: 3.min(frame.area().height),
+        };
+        frame.render_widget(Clear, progress_area);
+        frame.render_widget(
+            Gauge::default()
+                .block(
+                    Block::default()
+                        .title(" Analizando partida · Esc cancela ")
+                        .borders(Borders::ALL)
+                        .border_style(Style::default().fg(theme.title)),
+                )
+                .gauge_style(Style::default().fg(theme.status).bg(theme.background))
+                .ratio(ratio.clamp(0.0, 1.0))
+                .label(format!("{} / {} posiciones", job.completed, job.total)),
+            progress_area,
+        );
+    }
     if app.show_help {
         draw_notice(
             frame,
             frame.area(),
-            "Atajos\nLista: ↑/↓ o j/k mover · Espacio marcar para exportar · Enter abrir · a añadir · e editar · d eliminar · o ordenar · [/ ] desplazar datos · / buscar\nPartida: ←/→ o h/l jugadas · [/] variantes · 1-8 motor · v previsualizar PV · n/N anotaciones · g/G inicio/final · r girar · i editar · c/C comentarios\nGlobal: :w guardar · :q salir · :q! descartar · u deshacer · U rehacer · ? cerrar ayuda",
+            "Atajos\nLista: ↑/↓ o j/k mover · A analizar partida · M configurar motor · Espacio marcar para exportar · Enter abrir · a añadir · e editar · d eliminar · o ordenar · [/ ] desplazar datos · / buscar\nPartida: PageUp/Down comentarios · p buscar posición · b aperturas · x revisar errores · ←/→ jugadas · [/] variantes · 1-8 motor · v PV · n/N anotaciones · g/G inicio/final · r girar · i editar · c/C comentarios\nGlobal: :w guardar · :q salir · :q! descartar · u deshacer · U rehacer · ? cerrar ayuda",
             theme,
         );
     }
+    if let Some(explorer) = &app.opening_explorer {
+        draw_opening_explorer(frame, frame.area(), explorer, theme);
+    }
+}
+
+fn draw_opening_explorer(frame: &mut Frame, area: Rect, explorer: &OpeningExplorer, theme: &Theme) {
+    let width = 72.min(area.width.saturating_sub(2));
+    let height = (explorer.rows.len() as u16 + 4).min(area.height.saturating_sub(2));
+    let popup = Rect {
+        x: area.x + area.width.saturating_sub(width) / 2,
+        y: area.y + area.height.saturating_sub(height) / 2,
+        width,
+        height,
+    };
+    let mut lines = vec![Line::from("Jugada   Partidas   Blancas   Tablas   Negras")];
+    for (index, row) in explorer.rows.iter().enumerate() {
+        let scored = row.white_wins + row.draws + row.black_wins;
+        let pct = |value: usize| match (value * 100).checked_div(scored) {
+            Some(percent) => format!("{percent:>3}% "),
+            None => "  — ".to_owned(),
+        };
+        let marker = if index == explorer.selected {
+            "▶ "
+        } else {
+            "  "
+        };
+        lines.push(Line::from(format!(
+            "{marker}{:<7} {:>7}   {}   {}   {}",
+            row.san,
+            row.games,
+            pct(row.white_wins),
+            pct(row.draws),
+            pct(row.black_wins)
+        )));
+    }
+    if explorer.rows.is_empty() {
+        lines.push(Line::from("No hay partidas que contengan esta posición."));
+    }
+    frame.render_widget(Clear, popup);
+    frame.render_widget(
+        Paragraph::new(lines)
+            .style(Style::default().fg(theme.foreground))
+            .block(
+                Block::default()
+                    .title(" Explorador de aperturas · ↑/↓ elegir · Enter jugar · Esc cerrar ")
+                    .borders(Borders::ALL)
+                    .border_style(Style::default().fg(theme.title)),
+            ),
+        popup,
+    );
 }
 
 fn draw_notice(frame: &mut Frame, area: Rect, text: &str, theme: &Theme) {
@@ -1650,7 +2373,7 @@ fn draw_metadata_popup(frame: &mut Frame, area: Rect, popup: &MetadataPopup, the
             } else {
                 value.clone()
             };
-            Line::from(format!("{marker}{key:<8} {value}"))
+            Line::from(format!("{marker}{key:<24} {value}"))
         })
         .collect::<Vec<_>>();
     frame.render_widget(Clear, popup_area);
@@ -1665,7 +2388,9 @@ fn draw_metadata_popup(frame: &mut Frame, area: Rect, popup: &MetadataPopup, the
             .style(Style::default().fg(theme.foreground))
             .block(
                 Block::default()
-                    .title(if popup.new_game {
+                    .title(if popup.engine_config {
+                        " Configurar motor de análisis "
+                    } else if popup.new_game {
                         " Nueva partida "
                     } else {
                         " Editar cabeceras "

@@ -130,6 +130,19 @@ fn comment_panel_omits_board_directives_and_keeps_prose() {
         Some("Buena jugada".into())
     );
     assert_eq!(visible_comment("[%csl Ra1] [%cal Gc1c2]"), None);
+    assert_eq!(visible_comment("idea [%eval 0.42,12]"), Some("idea".into()));
+}
+
+#[test]
+fn eval_directive_is_formatted_for_the_interface() {
+    assert_eq!(
+        evaluation_comment(&["idea [%eval 0.42,12]".into()]).as_deref(),
+        Some("Evaluación: 0.42 · profundidad 12")
+    );
+    assert_eq!(
+        evaluation_comment(&["[%eval #-3]".into()]).as_deref(),
+        Some("Evaluación: #-3")
+    );
 }
 
 #[test]
@@ -149,6 +162,31 @@ fn comments_can_be_edited_or_deleted_and_undo_restores_them() {
     assert!(app.games[0].nodes[app.node].comments.is_empty());
     app.undo_change();
     assert_eq!(app.games[0].nodes[app.node].comments.len(), 1);
+}
+
+#[test]
+fn nag_glyphs_round_trip_as_standard_pgn_annotations() {
+    let pgn = "[Result \"*\"]\n\n1. e4 *";
+    let games = parse_games(Cursor::new(pgn)).unwrap();
+    let mut app = App::new(games, PathBuf::from("test.pgn"), pgn.into());
+    app.move_ply(1);
+    app.add_nag("!!").unwrap();
+    assert!(app.draft.contains("e4 $3"));
+    let reparsed = parse_games(Cursor::new(&app.draft)).unwrap();
+    assert_eq!(reparsed[0].nodes[1].nags, [3]);
+}
+
+#[test]
+fn comment_editor_cursor_edits_unicode_text() {
+    let mut value = "áéz".to_owned();
+    let mut cursor = "áé".len();
+    input_backspace(&mut value, &mut cursor);
+    assert_eq!(value, "áz");
+    assert_eq!(cursor, "á".len());
+    value.insert(cursor, '!');
+    assert_eq!(value, "á!z");
+    input_delete(&mut value, cursor + 1);
+    assert_eq!(value, "á!"); // cursor+1 points after the inserted mark; z is deleted.
 }
 
 #[test]
@@ -247,6 +285,95 @@ fn search_accepts_pgn_tag_filters() {
     assert!(games[0].matches("evento:lond"));
     assert!(games[0].matches("date:2024"));
     assert!(!games[0].matches("event:paris"));
+}
+
+#[test]
+fn search_combines_fields_ranges_and_elo_thresholds_with_and() {
+    let game = parse_games(Cursor::new(
+        "[White \"Magnus Carlsen\"]\n[Black \"Fabiano Caruana\"]\n[Event \"Candidates\"]\n[ECO \"C42\"]\n[Date \"2022.11.05\"]\n[WhiteElo \"2850\"]\n[BlackElo \"2780\"]\n[Result \"1-0\"]\n\n1. e4 e5 *",
+    ))
+    .unwrap()
+    .remove(0);
+    assert!(game.matches("white:Carlsen black:Caruana date:2020..2024 elo:2800+ result:1-0"));
+    assert!(game.matches("eco:C4 event:candidates"));
+    assert!(game.matches("date:2020..2022"));
+    assert!(!game.matches("white:Carlsen black:Nakamura"));
+    assert!(!game.matches("date:2023..2025"));
+    assert!(!game.matches("elo:2900+"));
+}
+
+#[test]
+fn position_search_filters_games_by_reachable_positions() {
+    let pgn = "[White \"One\"]\n[Black \"Two\"]\n[Result \"*\"]\n\n1. Nf3 d5 2. g3 *\n\n[White \"Three\"]\n[Black \"Four\"]\n[Result \"*\"]\n\n1. g3 d5 2. Nf3 *\n\n[White \"Other\"]\n[Black \"Game\"]\n[Result \"*\"]\n\n1. e4 e5 *";
+    let games = parse_games(Cursor::new(pgn)).unwrap();
+    let mut app = App::new(games, PathBuf::from("test.pgn"), pgn.into());
+    app.position_filter = Some(app.games[0].nodes[3].position.clone());
+    app.apply_search();
+    assert_eq!(app.filtered, [0, 1]);
+    app.search = "white:One".into();
+    app.apply_search();
+    assert_eq!(app.filtered, [0]);
+    app.search = "white:Three".into();
+    app.apply_search();
+    assert_eq!(app.filtered, [1]);
+    app.search = "white:Other".into();
+    app.apply_search();
+    assert!(app.filtered.is_empty());
+}
+
+#[test]
+fn opening_explorer_aggregates_move_counts_and_results() {
+    let pgn = "[White \"A\"]\n[Black \"B\"]\n[Result \"1-0\"]\n\n1. e4 e5 *\n\n[White \"C\"]\n[Black \"D\"]\n[Result \"0-1\"]\n\n1. e4 c5 *\n\n[White \"E\"]\n[Black \"F\"]\n[Result \"1/2-1/2\"]\n\n1. d4 d5 *";
+    let games = parse_games(Cursor::new(pgn)).unwrap();
+    let mut app = App::new(games, PathBuf::from("test.pgn"), pgn.into());
+    app.open_opening_explorer();
+    let explorer = app.opening_explorer.as_ref().unwrap();
+    assert_eq!(explorer.rows[0].san, "e4");
+    assert_eq!(explorer.rows[0].games, 2);
+    assert_eq!(explorer.rows[0].white_wins, 1);
+    assert_eq!(explorer.rows[0].black_wins, 1);
+    assert_eq!(explorer.rows[1].san, "d4");
+    assert_eq!(explorer.rows[1].draws, 1);
+}
+
+#[test]
+fn full_analysis_evaluations_update_mainline_comments_and_replace_old_eval() {
+    let mut game = parse_games(Cursor::new(
+        "[Result \"*\"]\n\n1. e4 {idea [%eval 0.10]} e5 (1... c5) *",
+    ))
+    .unwrap()
+    .remove(0);
+    let count = apply_game_evaluations(
+        &mut game,
+        vec![
+            Some("0.42,12".into()),
+            Some("-0.18,12".into()),
+            Some("0.30,12".into()),
+        ],
+    );
+    assert_eq!(count, 3);
+    let output = game.pgn();
+    assert!(output.contains("idea"), "{output}");
+    assert!(output.contains("[%eval 0.42,12]"), "{output}");
+    assert!(output.contains("[%eval -0.18,12]"), "{output}");
+    assert!(output.contains("[%eval 0.30,12]"), "{output}");
+    assert!(output.contains("c5"), "{output}");
+}
+
+#[test]
+fn classifies_inaccuracies_mistakes_and_blunders_from_white_pov_evals() {
+    let mut game = parse_games(Cursor::new(
+        "[Result \"*\"]\n\n1. e4 {[%eval 0.50,12]} e5 {[%eval 1.10,12]} 2. Nf3 {[%eval 0.00,12]} Nc6 {[%eval 2.10,12]} *",
+    ))
+    .unwrap()
+    .remove(0);
+    let errors = classify_analysis_errors(&game);
+    assert_eq!(
+        errors.iter().map(|error| error.kind).collect::<Vec<_>>(),
+        ["Imprecisión", "Error", "Error grave"]
+    );
+    game.nodes[4].comments = vec!["[%eval -1.20,14]".into()];
+    assert_eq!(classify_analysis_errors(&game).len(), 2);
 }
 
 #[test]

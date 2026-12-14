@@ -12,9 +12,14 @@ cargo run -- show partidas.pgn 12         # partida y jugadas
 ## TUI
 
 - Al abrir un PGN se muestra el listado; `↑/↓` o `j/k` eligen una partida y `Enter` la abre.
-- En la lista: `a` añade una partida, `e` edita sus cabeceras PGN en un popup, `d` solicita confirmación para eliminar, `o` alterna entre orden PGN, jugadores, fecha y resultado, `Espacio` marca partidas para exportación, `[`/`]` desplazan la información PGN y `PageUp`/`PageDown` avanzan rápidamente. `?` muestra la ayuda de atajos.
+- En la lista: `a` añade una partida, `e` edita sus cabeceras PGN en un popup, `d` solicita confirmación para eliminar, `o` alterna entre orden PGN, jugadores, fecha y resultado, `Espacio` marca partidas para exportación (se resaltan con fondo y ◆), `[`/`]` desplazan la información PGN y `PageUp`/`PageDown` avanzan rápidamente. `?` muestra la ayuda de atajos.
 - En el popup, `Tab`/`↑`/`↓` cambian de campo, `Enter` confirma y `Esc` cancela.
 - `u` deshace y `U` rehace cambios; `s` guarda. `:export ruta.pgn` exporta las partidas marcadas (o la seleccionada si no hay marcas) a un archivo nuevo, sin sobrescribir uno existente. `n`/`N` salta entre posiciones comentadas o anotadas.
+- En la lista, `A` analiza la línea principal completa con el motor UCI configurado. Muestra el progreso, `Esc` cancela y, al terminar, añade las evaluaciones como comentarios `[%eval ...]` al PGN; guarda después con `:w`.
+- `M` abre el formulario de configuración del motor: ejecutable UCI, profundidad, hilos, memoria Hash y variantes. Las preferencias quedan guardadas; también se puede abrir desde `:motor configurar`. Esto configura motores UCI ya instalados (por ruta o nombre disponible en `PATH`), no descarga binarios.
+- `p` desde una posición busca en la base las partidas que la alcanzan; los filtros de cabeceras activos se combinan con esa búsqueda. `:posicion borrar` quita el filtro de posición.
+- `b` abre el explorador de aperturas para la posición actual: frecuencia de cada continuación y porcentajes de victorias blancas, tablas y victorias negras. `↑/↓` elige y `Enter` juega la continuación seleccionada.
+- Después de `A` analizar la partida, `x` recorre imprecisiones, errores y errores graves según la caída de evaluación (umbrales orientativos de 0,5/1/2 peones).
 - En la partida se muestran el tablero y el árbol de jugadas, incluidas las variantes; `Esc` vuelve al listado sin descartar cambios.
 - `←/→` o `h/l`: recorrer jugadas
 - `[` / `]`: cambiar entre la jugada actual y sus variantes alternativas
@@ -22,10 +27,12 @@ cargo run -- show partidas.pgn 12         # partida y jugadas
 - `r`: girar el tablero y sus coordenadas
 - `q`: salir
 - `i`: entrar en modo `INSERT` en el tablero. Escribe una jugada en notación algebraica SAN (por ejemplo `e4`, `Nf3` u `O-O`) y pulsa `Enter`: se añade a la posición actual como continuación o variante, sin reemplazar las existentes. Si ya existe, se selecciona.
-- `c`: añadir un comentario a la posición; `C`: editar el último comentario; dentro de `INSERT`, `/borrar-comentario` lo elimina. Las directivas `[%cal]` y `[%csl]` actualizan las marcas gráficas del tablero. El texto normal aparece en un panel de comentarios y las directivas visuales no se duplican.
+- `c`: añadir un comentario a la posición; `C`: editar el último comentario (se abre con su texto actual y permite mover el cursor con flechas, `Home`/`End`, borrar e insertar). Dentro de `INSERT`, `/borrar-comentario` lo elimina. En `INSERT`, `/nag !`, `/nag ?`, `/nag !!`, `/nag ??`, `/nag !?` y `/nag ?!` añaden símbolos estándar a la jugada seleccionada. Las directivas `[%cal]` y `[%csl]` actualizan las marcas gráficas del tablero. `PageUp`/`PageDown` desplazan comentarios largos.
 - En `INSERT`, con el campo vacío, `←/→` recorren jugadas y `↑/↓` cambian de variante. `/editar SAN` cambia la jugada seleccionada si no tiene continuaciones; `/borrar!` elimina la jugada seleccionada **y todas sus continuaciones**. Ambos comandos se confirman con `Enter`.
 - En `INSERT`, `/comentario texto` añade un comentario y `/cabecera Nombre=Valor` cambia una cabecera. `Esc` vuelve a `NORMAL`; después utiliza `:w` para guardar.
-- `/`: buscar partidas por cualquier cabecera (jugador, torneo/evento, fecha, resultado, etc.); `Enter` aplica el filtro y `Esc` cancela. También admite filtros como `white:Ada`, `event:London`, `date:2024` o `resultado:1-0`.
+- `/`: buscar partidas por cabeceras; los términos se combinan con AND, por ejemplo `white:Carlsen black:Anand date:2020..2024 elo:2600+ result:1-0`. Admite también `event`, `eco`, `opening`, `whiteelo` y `blackelo`; `Enter` aplica y `Esc` cancela. `p` desde una posición filtra por las partidas que llegaron a ella; `:posicion borrar` quita ese filtro.
+- `b` abre el explorador de aperturas para la posición actual; muestra frecuencia y porcentajes por resultado. `↑/↓` selecciona una continuación y `Enter` la añade/selecciona.
+- Tras analizar una partida con `A`, `x` salta por las imprecisiones, errores y errores graves detectados con umbrales orientativos de pérdida de evaluación de 0,5/1/2 peones.
 - `:w`: guardar el borrador; `:wq`: guardar y salir.
 - `:q`: salir si no hay cambios; `:q!`: descartar el borrador y salir.
 
