@@ -3,21 +3,21 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#111b18">
+    <meta name="theme-color" content="#0b100e">
     <meta name="description" content="PGNIX: explora, analiza y organiza tus partidas PGN desde una interfaz de terminal y una CLI potente.">
-    <title>PGNIX — tu base de ajedrez, a tu manera</title>
+    <title>PGNIX — explorador PGN para terminal</title>
     <style>
       :root {
-        color-scheme: light;
-        --ink: #14211c;
-        --muted: #63716b;
-        --paper: #f4f1e9;
-        --white: #fffdf7;
-        --green: #315d46;
+        color-scheme: dark;
+        --ink: #e1e9e2;
+        --muted: #98a69b;
+        --paper: #0b100e;
+        --white: #111a15;
+        --green: #a9d980;
         --lime: #d1ed77;
-        --line: #deded3;
+        --line: #2b3930;
         --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-        --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        --sans: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
       }
       * { box-sizing: border-box; }
       html { scroll-behavior: smooth; }
@@ -38,16 +38,16 @@
         border-bottom: 1px solid rgba(255,255,255,.14);
         color: #f6f5ed;
       }
-      .hero-shell { background: #111b18; color: #f6f5ed; overflow: hidden; }
+      .hero-shell { background: #0b100e; color: #e1e9e2; overflow: hidden; border-bottom: 1px solid #2b3930; }
       .brand { display: inline-flex; align-items: center; gap: 11px; text-decoration: none; font-weight: 850; letter-spacing: .12em; }
       .brand-mark {
         width: 34px; height: 34px; display: grid; place-items: center;
-        border-radius: 10px; color: var(--ink); background: var(--lime); font-size: 22px;
+        border-radius: 2px; color: var(--ink); background: var(--lime); font-size: 22px;
       }
       nav { display: flex; align-items: center; gap: 30px; font-size: 13px; color: #bbc6bd; }
       nav a { text-decoration: none; }
       nav a:hover { color: var(--lime); }
-      .nav-cta { padding: 10px 15px; border: 1px solid #63736b; border-radius: 8px; color: #f6f5ed; }
+      .nav-cta { padding: 10px 15px; border: 1px solid #63736b; border-radius: 2px; color: #f6f5ed; }
       .hero {
         min-height: 610px; display: grid; grid-template-columns: 1.05fr .95fr;
         gap: 56px; align-items: center; padding: 76px 0 90px;
@@ -59,13 +59,13 @@
       .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
       .button {
         display: inline-flex; align-items: center; gap: 10px; padding: 14px 18px;
-        border-radius: 9px; background: var(--lime); color: #14211c;
+        border-radius: 2px; background: var(--lime); color: #14211c;
         text-decoration: none; font-weight: 760; font-size: 14px;
       }
       .button.secondary { color: #f6f5ed; background: transparent; border: 1px solid #56665d; }
       .hero-note { margin-top: 22px; color: #84938b; font: 11px var(--mono); }
       .terminal {
-        position: relative; padding: 0; border: 1px solid #34443b; border-radius: 14px;
+        position: relative; padding: 0; border: 1px solid #34443b; border-radius: 3px;
         background: #17231e; box-shadow: 0 30px 80px rgba(0,0,0,.35); transform: rotate(1deg);
       }
       .terminal-bar { height: 45px; display: flex; align-items: center; gap: 7px; padding: 0 16px; border-bottom: 1px solid #304038; }
@@ -80,28 +80,28 @@
       .terminal-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; color: #aab8ae; }
       .terminal-grid span:last-child { text-align: right; }
       .terminal-grid .active { color: var(--lime); }
-      .section { padding: 100px 0; }
+      .section { padding: 100px 0; border-bottom: 1px solid #1e2a23; }
       .section-head { max-width: 620px; margin-bottom: 42px; }
-      .kicker { color: var(--green); font: 700 11px var(--mono); text-transform: uppercase; letter-spacing: .14em; }
+      .kicker { color: var(--lime); font: 700 11px var(--mono); text-transform: uppercase; letter-spacing: .14em; }
       h2 { margin: 14px 0; font-size: clamp(34px, 5vw, 52px); line-height: 1.04; letter-spacing: -.055em; }
       .section-head p { color: var(--muted); line-height: 1.75; }
       .feature-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
       .feature {
-        min-height: 220px; padding: 26px; border: 1px solid var(--line); border-radius: 12px; background: var(--white);
+        min-height: 220px; padding: 26px; border: 1px solid var(--line); border-radius: 3px; background: var(--white);
       }
-      .feature-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px; color: var(--green); background: #e7eddf; font-size: 19px; }
+      .feature-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 2px; color: var(--lime); background: #26352b; font-size: 19px; }
       .feature h3 { margin: 21px 0 8px; font-size: 18px; letter-spacing: -.02em; }
-      .feature p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.65; }
+      .feature p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.8; }
       .split { display: grid; grid-template-columns: .9fr 1.1fr; gap: 70px; align-items: center; }
-      .dark-section { color: #f6f5ed; background: #19251f; }
+      .dark-section { color: #e1e9e2; background: #101713; }
       .dark-section .kicker { color: var(--lime); }
       .dark-section p { color: #acb9b0; }
-      .code-card { overflow: hidden; border: 1px solid #3a4b40; border-radius: 12px; background: #111b18; }
+      .code-card { overflow: hidden; border: 1px solid #3a4b40; border-radius: 3px; background: #0b100e; }
       .code-head { padding: 13px 17px; border-bottom: 1px solid #304038; color: #8d9b92; font: 11px var(--mono); }
       pre { overflow-x: auto; margin: 0; padding: 20px; color: #d9e4db; font: 12px/2 var(--mono); }
       code .comment { color: #718278; }
       code .cmd { color: var(--lime); }
-      .stats { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+      .stats { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); background: var(--white); }
       .stat { padding: 26px 16px; text-align: center; }
       .stat + .stat { border-left: 1px solid var(--line); }
       .stat strong { display: block; font-size: 23px; letter-spacing: -.04em; }
@@ -110,11 +110,15 @@
       .closing h2 { max-width: 650px; margin: 0 auto 16px; }
       .closing p { margin: 0 auto; max-width: 500px; color: var(--muted); line-height: 1.7; }
       .closing .actions { justify-content: center; }
-      footer { padding: 25px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+      footer { padding: 25px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
       .footer-row { display: flex; justify-content: space-between; gap: 20px; }
       .footer-links { display: flex; gap: 20px; }
       .footer-links a { text-decoration: none; }
-      .footer-links a:hover { color: var(--green); }
+      .footer-links a:hover { color: var(--lime); }
+      .docs-panel { border: 1px solid #3a4b40; background: #101713; }
+      .docs-panel summary { padding: 14px 18px; color: var(--lime); cursor: pointer; font-size: 12px; }
+      .docs-panel pre { border-top: 1px solid #304038; white-space: pre-wrap; }
+      .docs-link { display: inline-block; margin-top: 18px; color: var(--lime); font: 12px var(--mono); text-underline-offset: 4px; }
       @media (max-width: 820px) {
         .hero { grid-template-columns: 1fr; gap: 44px; padding-top: 65px; }
         .terminal { max-width: 600px; transform: none; }
@@ -150,6 +154,7 @@
           <nav aria-label="Navegación principal">
             <a href="#funciones">Funciones</a>
             <a href="#cli">CLI</a>
+            <a href="#documentacion">Docs</a>
             <a class="nav-cta" href="https://github.com/luisfer-cli/pgnix">Ver en GitHub ↗</a>
           </nav>
         </div>
@@ -229,6 +234,38 @@ cat games.pgn | <span class="cmd">pgnix search</span> - 'eco:C42' \
         </div>
       </section>
 
+      <section class="section" id="documentacion">
+        <div class="wrap">
+          <div class="section-head">
+            <div class="kicker">Manual de usuario · v0.1.0</div>
+            <h2>Todo el manual.<br>Sin salir del terminal.</h2>
+            <p>Referencia de comandos, filtros, atajos de la TUI, motores UCI, configuración, PGN y resolución de problemas.</p>
+          </div>
+          <details class="docs-panel">
+            <summary><span aria-hidden="true">$</span> pgnix docs --quick-reference</summary>
+            <pre><code><span class="comment"># Buscar: filtros separados se combinan con AND</span>
+<span class="cmd">pgnix search</span> games.pgn 'white:Carlsen date:2020..2024'
+
+<span class="comment"># Inspeccionar y encontrar posiciones (ply 0 = posición inicial)</span>
+<span class="cmd">pgnix inspect</span> games.pgn 12 24
+<span class="cmd">pgnix find-position</span> games.pgn --game 12 --ply 24
+
+<span class="comment"># Analizar con un motor UCI instalado localmente</span>
+<span class="cmd">pgnix analyze</span> games.pgn --engine stockfish --depth 18 \
+  --threads 2 --hash 256 --output analyzed.pgn
+
+<span class="comment"># Validar, convertir, exportar y eliminar duplicados</span>
+<span class="cmd">pgnix validate</span> games.pgn
+<span class="cmd">pgnix convert</span> games.pgn --to json --output games.json
+<span class="cmd">pgnix dedupe</span> games.pgn --dry-run
+
+<span class="comment"># Toda la referencia, TUI, configuración y guía de instalación:</span>
+<span class="cmd">open</span> https://github.com/luisfer-cli/pgnix/blob/master/docs/USER_GUIDE.md</code></pre>
+          </details>
+          <a class="docs-link" href="https://github.com/luisfer-cli/pgnix/blob/master/docs/USER_GUIDE.md">→ ABRIR DOCUMENTACIÓN COMPLETA EN GITHUB</a>
+        </div>
+      </section>
+
       <section class="section" id="instalar">
         <div class="wrap">
           <div class="section-head">
@@ -269,7 +306,7 @@ cargo run --release -- --help</code></pre>
     <footer>
       <div class="wrap footer-row">
         <span>♞ PGNIX · Hecho para estudiar ajedrez en local.</span>
-        <div class="footer-links"><a href="https://github.com/luisfer-cli/pgnix">Código</a><a href="https://github.com/luisfer-cli/pgnix/issues">Reportar un problema</a></div>
+        <div class="footer-links"><a href="https://github.com/luisfer-cli/pgnix">Código</a><a href="https://github.com/luisfer-cli/pgnix/blob/master/docs/USER_GUIDE.md">Documentación</a><a href="https://github.com/luisfer-cli/pgnix/issues">Reportar un problema</a></div>
       </div>
     </footer>
   </body>
