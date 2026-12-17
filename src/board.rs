@@ -45,7 +45,7 @@ pub(crate) struct Board<'a> {
 impl Widget for Board<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         if board_metrics(area).is_none() {
-            Paragraph::new("Amplía la terminal para mostrar el tablero").render(area, buf);
+            Paragraph::new("Enlarge the terminal to show the board").render(area, buf);
             return;
         }
 

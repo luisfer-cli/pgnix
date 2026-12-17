@@ -36,7 +36,7 @@ pub(crate) fn draw_horizontal(frame: &mut Frame, area: Rect, engine: &Engine, th
     } else if engine.principal_variation.is_empty() {
         vec![
             Line::from(engine.status.clone()),
-            Line::from("Esperando variante…"),
+            Line::from("Esperando variation…"),
         ]
     } else {
         vec![
@@ -54,7 +54,7 @@ pub(crate) fn draw_horizontal(frame: &mut Frame, area: Rect, engine: &Engine, th
             .wrap(Wrap { trim: false })
             .block(
                 Block::default()
-                    .title(" Variante del motor ")
+                    .title(" Variante of the engine ")
                     .borders(Borders::ALL)
                     .border_style(Style::default().fg(theme.border)),
             ),

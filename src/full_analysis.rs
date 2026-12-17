@@ -2,14 +2,14 @@ use std::{
     io::{BufRead, BufReader, Write},
     process::{Command, Stdio},
     sync::{
-        Arc,
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, Sender},
+        Arc,
     },
     thread,
 };
 
-use shakmaty::{Chess, Color, EnPassantMode, Position, fen::Fen};
+use shakmaty::{fen::Fen, Chess, Color, EnPassantMode, Position};
 
 pub(crate) enum Event {
     Progress { completed: usize, total: usize },
@@ -53,7 +53,7 @@ pub(crate) fn analyze_sync_with_progress(
     loop {
         match receiver
             .recv()
-            .map_err(|_| "el análisis terminó sin resultado")?
+            .map_err(|_| "analysis ended without a result")?
         {
             Event::Progress { completed, total } => progress(completed, total),
             Event::Finished(result) => return result,
@@ -75,12 +75,15 @@ fn analyze(
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|error| format!("no se pudo iniciar el motor: {error}"))?;
-    let mut stdin = child.stdin.take().ok_or("stdin del motor no disponible")?;
+        .map_err(|error| format!("could not start the engine: {error}"))?;
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or("stdin of the engine unavailable")?;
     let stdout = child
         .stdout
         .take()
-        .ok_or("stdout del motor no disponible")?;
+        .ok_or("stdout of the engine unavailable")?;
     let mut reader = BufReader::new(stdout);
 
     writeln!(stdin, "uci").map_err(|error| error.to_string())?;
@@ -99,7 +102,7 @@ fn analyze(
             let _ = writeln!(stdin, "quit");
             let _ = child.kill();
             let _ = child.wait();
-            return Err("análisis cancelado".into());
+            return Err("analysis cancelado".into());
         }
         let fen = Fen::from_position(position, EnPassantMode::Legal).to_string();
         writeln!(stdin, "position fen {fen}\ngo depth {depth}")
@@ -114,7 +117,7 @@ fn analyze(
                 .read_line(&mut line)
                 .map_err(|error| error.to_string())?;
             if read == 0 {
-                return Err("el motor terminó durante el análisis".into());
+                return Err("the engine terminated during analysis".into());
             }
             let line = line.trim();
             if line.starts_with("info ") {
@@ -131,7 +134,7 @@ fn analyze(
             let _ = writeln!(stdin, "quit");
             let _ = child.kill();
             let _ = child.wait();
-            return Err("análisis cancelado".into());
+            return Err("analysis cancelado".into());
         }
         evaluations.push(evaluation);
         let _ = sender.send(Event::Progress {
@@ -153,7 +156,7 @@ fn wait_for(
     loop {
         if canceled.load(Ordering::Relaxed) {
             let _ = writeln!(stdin, "quit");
-            return Err("análisis cancelado".into());
+            return Err("analysis cancelado".into());
         }
         let mut line = String::new();
         if reader
@@ -161,7 +164,7 @@ fn wait_for(
             .map_err(|error| error.to_string())?
             == 0
         {
-            return Err(format!("el motor no respondió {expected}"));
+            return Err(format!("the engine did not respond {expected}"));
         }
         if line.trim() == expected {
             return Ok(());
@@ -170,7 +173,7 @@ fn wait_for(
 }
 
 fn display_score_to_pgn(display: &str) -> Option<String> {
-    let (score, depth) = display.split_once(" · profundidad ")?;
+    let (score, depth) = display.split_once(" · depth ")?;
     let score = score.trim_start_matches(['+', '≤', '≥']);
     Some(format!("{score},{depth}"))
 }
@@ -182,15 +185,15 @@ mod tests {
     #[test]
     fn display_scores_become_pgn_eval_directives() {
         assert_eq!(
-            display_score_to_pgn("+0.42 · profundidad 12").as_deref(),
+            display_score_to_pgn("+0.42 · depth 12").as_deref(),
             Some("0.42,12")
         );
         assert_eq!(
-            display_score_to_pgn("#-3 · profundidad 8").as_deref(),
+            display_score_to_pgn("#-3 · depth 8").as_deref(),
             Some("#-3,8")
         );
         assert_eq!(
-            display_score_to_pgn("≥+1.50 · profundidad 20").as_deref(),
+            display_score_to_pgn("≥+1.50 · depth 20").as_deref(),
             Some("1.50,20")
         );
     }

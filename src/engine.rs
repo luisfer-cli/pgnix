@@ -132,9 +132,9 @@ impl Engine {
         match result {
             Ok(session) => {
                 self.session = Some(session);
-                self.status = "Iniciando motor…".into();
+                self.status = "Iniciando engine…".into();
             }
-            Err(error) => self.status = format!("Error al iniciar motor: {error}"),
+            Err(error) => self.status = format!("Error to the iniciar engine: {error}"),
         }
     }
 
@@ -149,7 +149,7 @@ impl Engine {
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
                     if session.stage != Stage::Done {
-                        failure = Some("El motor terminó inesperadamente".to_owned());
+                        failure = Some("The engine terminated unexpectedly".to_owned());
                     }
                     break;
                 }
@@ -186,7 +186,7 @@ impl Engine {
                     break;
                 }
                 session.stage = Stage::Searching;
-                self.status = "Analizando…".into();
+                self.status = "Analyzing…".into();
             } else if session.stage == Stage::Searching && line.starts_with("info ") {
                 let variation_index = parse_multipv_index(&line);
                 if variation_index == 1
@@ -214,13 +214,13 @@ impl Engine {
                 }
             } else if session.stage == Stage::Searching && line.starts_with("bestmove ") {
                 session.stage = Stage::Done;
-                self.status = "Análisis completado".into();
+                self.status = "Analysis complete".into();
             }
         }
         if matches!(session.stage, Stage::Uci | Stage::Ready)
             && session.started.elapsed() > Duration::from_secs(10)
         {
-            failure = Some("El motor no respondió al protocolo UCI".into());
+            failure = Some("The engine did not respond to the UCI protocol".into());
         }
         if let Some(error) = failure {
             self.stop();
@@ -272,7 +272,7 @@ pub(crate) fn parse_score(line: &str, white_to_move: bool) -> Option<String> {
         .and_then(|i| words.get(i + 1))
         .copied()
         .unwrap_or("?");
-    Some(format!("{score} · profundidad {depth}"))
+    Some(format!("{score} · depth {depth}"))
 }
 
 fn parse_multipv_index(line: &str) -> usize {
@@ -318,11 +318,11 @@ mod tests {
     fn scores_are_from_whites_perspective() {
         assert_eq!(
             parse_score("info depth 12 score cp 34", true).as_deref(),
-            Some("+0.34 · profundidad 12")
+            Some("+0.34 · depth 12")
         );
         assert_eq!(
             parse_score("info depth 7 score mate -3", false).as_deref(),
-            Some("#+3 · profundidad 7")
+            Some("#+3 · depth 7")
         );
     }
 
@@ -375,12 +375,12 @@ mod tests {
         engine.enabled = true;
         engine.sync(Some(&Chess::default()));
         let deadline = Instant::now() + Duration::from_secs(3);
-        while engine.status != "Análisis completado" && Instant::now() < deadline {
+        while engine.status != "Analysis complete" && Instant::now() < deadline {
             engine.update();
             thread::sleep(Duration::from_millis(5));
         }
-        assert_eq!(engine.status, "Análisis completado");
-        assert_eq!(engine.evaluation.as_deref(), Some("+0.42 · profundidad 5"));
+        assert_eq!(engine.status, "Analysis complete");
+        assert_eq!(engine.evaluation.as_deref(), Some("+0.42 · depth 5"));
         engine.stop();
         fs::remove_file(path).unwrap();
     }

@@ -86,12 +86,12 @@ impl Game {
         let field = field.trim().to_ascii_lowercase();
         let value = value.trim().to_ascii_lowercase();
         let tag_name = match field.as_str() {
-            "white" | "blancas" => "White",
-            "black" | "negras" => "Black",
+            "white" | "White" => "White",
+            "black" | "Black" => "Black",
             "event" | "evento" => "Event",
             "site" | "lugar" => "Site",
             "date" | "fecha" => "Date",
-            "result" | "resultado" => "Result",
+            "result" => "Result",
             "round" | "ronda" => "Round",
             "eco" => "ECO",
             "opening" | "apertura" => "Opening",
@@ -216,10 +216,10 @@ impl Visitor for GameVisitor {
     fn begin_movetext(&mut self, tags: Self::Tags) -> ControlFlow<Self::Output, Self::Movetext> {
         let position = match tags.get("FEN") {
             Some(fen) => Fen::from_ascii(fen.as_bytes())
-                .map_err(|error| format!("FEN inválido: {error}"))
+                .map_err(|error| format!("FEN invalid: {error}"))
                 .and_then(|fen| {
                     fen.into_position(CastlingMode::Standard)
-                        .map_err(|error| format!("posición inicial inválida: {error}"))
+                        .map_err(|error| format!("position initial invalid: {error}"))
                 }),
             None => Ok(Chess::default()),
         };
@@ -272,7 +272,7 @@ impl Visitor for GameVisitor {
                         building.ply += 1;
                     }
                 }
-                Err(error) => *movetext = Err(format!("jugada {notation} ilegal: {error}")),
+                Err(error) => *movetext = Err(format!("move {notation} illegal: {error}")),
             }
         }
         ControlFlow::Continue(())
@@ -453,15 +453,15 @@ pub(crate) fn game_range(
     let mut visitor = GameVisitor;
     for current in 0..=index {
         if !reader.has_more()? {
-            return Err("partida fuera de rango".into());
+            return Err("game out of range".into());
         }
         let start = reader.stream_position()? as usize;
-        let game = reader.read_game(&mut visitor)?.ok_or("partida ausente")?;
+        let game = reader.read_game(&mut visitor)?.ok_or("game ausente")?;
         game.map_err(|message| io::Error::new(io::ErrorKind::InvalidData, message))?;
         let end = reader.stream_position()? as usize;
         if current == index {
             return Ok(start..end);
         }
     }
-    Err("partida fuera de rango".into())
+    Err("game out of range".into())
 }

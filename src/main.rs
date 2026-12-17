@@ -62,7 +62,7 @@ fn formatted_moves(game: &Game, current: Option<usize>) -> Line<'static> {
 
 fn tree_lines(game: &Game, current: usize, theme: &Theme) -> (Vec<Line<'static>>, usize) {
     let mut lines = vec![Line::from(Span::styled(
-        "Posición inicial",
+        "Initial position",
         if current == 0 {
             selection_style(theme)
         } else {
@@ -267,9 +267,9 @@ fn evaluation_comment(comments: &[String]) -> Option<String> {
                     .unwrap_or((value, None));
                 evaluation = Some(match depth {
                     Some(depth) if !depth.is_empty() => {
-                        format!("Evaluación: {score} · profundidad {depth}")
+                        format!("Evaluation: {score} · depth {depth}")
                     }
-                    _ => format!("Evaluación: {score}"),
+                    _ => format!("Evaluation: {score}"),
                 });
             }
             rest = &rest[end + 1..];
@@ -353,11 +353,11 @@ fn classify_analysis_errors(game: &Game) -> Vec<AnalysisError> {
                 shakmaty::Color::Black => after - before,
             };
             let kind = if loss >= 2.0 {
-                "Error grave"
+                "Blunder"
             } else if loss >= 1.0 {
                 "Error"
             } else if loss >= 0.5 {
-                "Imprecisión"
+                "Inaccuracy"
             } else {
                 return None;
             };
@@ -493,7 +493,7 @@ impl App {
             filtered: (0..game_count).collect(),
             input: String::new(),
             input_cursor: 0,
-            message: "↑/↓ elegir · Enter abrir · a añadir · e editar · d eliminar · / buscar"
+            message: "↑/↓ select · Enter open · a add · e edit · d delete · / search"
                 .into(),
             engine: engine::Engine::new(),
             flipped: false,
@@ -567,7 +567,7 @@ impl App {
             .map(|(index, _)| index)
             .collect::<Vec<_>>();
         if nodes.is_empty() {
-            self.message = "Esta partida no tiene comentarios ni anotaciones".into();
+            self.message = "This game no has comments ni annotations".into();
             return;
         }
         let next = if direction >= 0 {
@@ -587,7 +587,7 @@ impl App {
         self.node = next;
         self.ply = node_depth(game, next);
         self.comment_scroll = 0;
-        self.message = "Saltó a la siguiente posición anotada".into();
+        self.message = "Jumped to the next annotated position".into();
     }
 
     fn select_variation(&mut self, delta: isize) {
@@ -622,7 +622,7 @@ impl App {
             self.ply = 0;
             self.node = 0;
             self.list.select(Some(0));
-            self.message = format!("{} partidas encontradas", self.filtered.len());
+            self.message = format!("{} games encontradas", self.filtered.len());
         } else {
             self.list.select(None);
             self.message = "Sin coincidencias".into();
@@ -637,7 +637,7 @@ impl App {
         self.screen = Screen::Games;
         self.apply_search();
         self.message = format!(
-            "Búsqueda por posición: {} partidas · filtros PGN combinables",
+            "Position search: {} games · PGN filters can be combined",
             self.filtered.len()
         );
     }
@@ -682,18 +682,18 @@ impl App {
 
     fn jump_analysis_error(&mut self) {
         if self.analysis_game != Some(self.selected) {
-            self.message = "Esta partida aún no tiene revisión del motor".into();
+            self.message = "This game has not been reviewed by the engine yet".into();
             return;
         }
         if self.analysis_errors.is_empty() {
-            self.message = "No hay errores analizados en esta partida".into();
+            self.message = "No errors analizados en this game".into();
             return;
         }
         let error = &self.analysis_errors[self.next_analysis_error % self.analysis_errors.len()];
         self.node = error.node;
         self.ply = node_depth(&self.games[self.selected], self.node);
         self.message = format!(
-            "{}: pérdida estimada de {:.2} peones · {}/{}",
+            "{}: loss estimada of {:.2} pawns · {}/{}",
             error.kind,
             error.loss,
             self.next_analysis_error % self.analysis_errors.len() + 1,
@@ -734,7 +734,7 @@ impl App {
             self.marked_games.iter().copied().collect::<Vec<_>>()
         };
         if selected.is_empty() {
-            self.message = "No hay partidas seleccionadas".into();
+            self.message = "No games selected".into();
             return;
         }
         let pgn = selected
@@ -760,18 +760,18 @@ impl App {
             Err(error) => Err(error),
         };
         self.message = match result {
-            Ok(()) => format!("{} partida(s) exportada(s) a {destination}", selected.len()),
-            Err(error) => format!("No se exportó: {error}"),
+            Ok(()) => format!("{} game(s) exportada(s) a {destination}", selected.len()),
+            Err(error) => format!("Export failed: {error}"),
         };
     }
 
     fn start_full_analysis(&mut self) {
         if self.full_analysis.is_some() {
-            self.message = "Ya hay un análisis en curso".into();
+            self.message = "Ya there are a analysis in progress".into();
             return;
         }
         if self.engine.path.is_empty() {
-            self.message = "Configura primero un motor UCI en :motor ruta".into();
+            self.message = "Configure a UCI engine first with :engine path".into();
             return;
         }
         let game_index = self.selected;
@@ -791,7 +791,7 @@ impl App {
             total: positions.len(),
         });
         self.message = format!(
-            "Analizando partida completa: {} posiciones",
+            "Analyzing game complete: {} positions",
             positions.len()
         );
     }
@@ -824,7 +824,7 @@ impl App {
             }
         }
         if disconnected && finished.is_none() {
-            finished = Some(Err("el proceso de análisis terminó inesperadamente".into()));
+            finished = Some(Err("the analysis process ended unexpectedly".into()));
         }
         let Some(result) = finished else {
             return;
@@ -846,7 +846,7 @@ impl App {
                         let blunders = self
                             .analysis_errors
                             .iter()
-                            .filter(|error| error.kind == "Error grave")
+                            .filter(|error| error.kind == "Blunder")
                             .count();
                         let mistakes = self
                             .analysis_errors
@@ -856,14 +856,14 @@ impl App {
                         let inaccuracies = self
                             .analysis_errors
                             .iter()
-                            .filter(|error| error.kind == "Imprecisión")
+                            .filter(|error| error.kind == "Inaccuracy")
                             .count();
                         self.message = format!(
-                            "Análisis: {annotated}/{} evals · {blunders} graves · {mistakes} errores · {inaccuracies} imprecisiones · x para revisar · :w guardar",
+                            "Analysis: {annotated}/{} evals · {blunders} graves · {mistakes} errors · {inaccuracies} imprecisiones · x for review · :w save",
                             job.total,
                         )
                     }
-                    Err(error) => self.message = format!("No se pudo aplicar el análisis: {error}"),
+                    Err(error) => self.message = format!("Could not apply the analysis: {error}"),
                 }
             }
             Err(error) => self.message = error,
@@ -872,10 +872,10 @@ impl App {
 
     fn add_move(&mut self, notation: &str) -> Result<(), String> {
         let parent = self.node;
-        let san = San::from_ascii(notation.as_bytes()).map_err(|e| format!("SAN inválido: {e}"))?;
+        let san = San::from_ascii(notation.as_bytes()).map_err(|e| format!("SAN invalid: {e}"))?;
         let mv = san
             .to_move(&self.games[self.selected].nodes[parent].position)
-            .map_err(|e| format!("jugada ilegal: {e}"))?;
+            .map_err(|e| format!("move illegal: {e}"))?;
         let mut position = self.games[self.selected].nodes[parent].position.clone();
         position.play_unchecked(mv);
         if let Some(&existing) = self.games[self.selected].nodes[parent]
@@ -918,12 +918,12 @@ impl App {
         let node = self.node;
         let parent = self.games[self.selected].nodes[node]
             .parent
-            .ok_or("no se puede borrar la posición inicial")?;
+            .ok_or("cannot delete the initial position")?;
         let index = self.games[self.selected].nodes[parent]
             .children
             .iter()
             .position(|&child| child == node)
-            .ok_or("variante no encontrada")?;
+            .ok_or("variation no encontrada")?;
         self.push_undo();
         self.games[self.selected].nodes[parent]
             .children
@@ -938,14 +938,14 @@ impl App {
         let node = self.node;
         let parent = game.nodes[node]
             .parent
-            .ok_or("selecciona una jugada para editar")?;
+            .ok_or("select a move for edit")?;
         if !game.nodes[node].children.is_empty() {
-            return Err("solo se pueden editar jugadas sin continuaciones; crea una variante desde la posición anterior".into());
+            return Err("only moves without continuations can be edited; create a variation from the previous position".into());
         }
-        let san = San::from_ascii(notation.as_bytes()).map_err(|e| format!("SAN inválido: {e}"))?;
+        let san = San::from_ascii(notation.as_bytes()).map_err(|e| format!("SAN invalid: {e}"))?;
         let mv = san
             .to_move(&game.nodes[parent].position)
-            .map_err(|e| format!("jugada ilegal: {e}"))?;
+            .map_err(|e| format!("move illegal: {e}"))?;
         let mut position = game.nodes[parent].position.clone();
         position.play_unchecked(mv);
         if game.nodes[parent]
@@ -953,7 +953,7 @@ impl App {
             .iter()
             .any(|&other| other != node && game.nodes[other].position == position)
         {
-            return Err("esa jugada ya existe en esta posición".into());
+            return Err("esa move already existe en this position".into());
         }
         self.push_undo();
         let node = &mut self.games[self.selected].nodes[node];
@@ -964,7 +964,7 @@ impl App {
 
     fn add_comment(&mut self, comment: String) -> Result<(), String> {
         if comment.trim().is_empty() {
-            return Err("el comentario no puede estar vacío".into());
+            return Err("the comment cannot be empty".into());
         }
         self.push_undo();
         let node = &mut self.games[self.selected].nodes[self.node];
@@ -981,14 +981,14 @@ impl App {
             "??" => 4,
             "!?" => 5,
             "?!" => 6,
-            _ => return Err("NAG válido: !, ?, !!, ??, !? o ?!".into()),
+            _ => return Err("Valid NAG: !, ?, !!, ??, !? or ?!".into()),
         };
         if self.node == 0 {
-            return Err("selecciona una jugada para anotarla".into());
+            return Err("select a move for anotarla".into());
         }
         let nags = &self.games[self.selected].nodes[self.node].nags;
         if nags.contains(&nag) {
-            return Err("esa anotación ya está en la jugada".into());
+            return Err("that annotation is already on the move".into());
         }
         self.push_undo();
         self.games[self.selected].nodes[self.node].nags.push(nag);
@@ -997,19 +997,19 @@ impl App {
 
     fn edit_last_comment(&mut self, comment: String) -> Result<(), String> {
         if comment.trim().is_empty() {
-            return Err("el comentario no puede estar vacío".into());
+            return Err("the comment cannot be empty".into());
         }
         if self.games[self.selected].nodes[self.node]
             .comments
             .is_empty()
         {
-            return Err("esta posición no tiene comentarios".into());
+            return Err("this position no has comments".into());
         }
         self.push_undo();
         let comments = &mut self.games[self.selected].nodes[self.node].comments;
         let last = comments
             .last_mut()
-            .ok_or("esta posición no tiene comentarios")?;
+            .ok_or("this position no has comments")?;
         *last = comment;
         let node = &mut self.games[self.selected].nodes[self.node];
         node.annotations = Annotations::default();
@@ -1024,7 +1024,7 @@ impl App {
             .comments
             .is_empty()
         {
-            return Err("esta posición no tiene comentarios".into());
+            return Err("this position no has comments".into());
         }
         self.push_undo();
         let comments = &mut self.games[self.selected].nodes[self.node].comments;
@@ -1038,9 +1038,9 @@ impl App {
     }
 
     fn set_tag(&mut self, value: &str) -> Result<(), String> {
-        let (name, content) = value.split_once('=').ok_or("cabecera: usa Nombre=Valor")?;
+        let (name, content) = value.split_once('=').ok_or("header: use Nombre=Valor")?;
         if name.trim().is_empty() {
-            return Err("el nombre de la cabecera no puede estar vacío".into());
+            return Err("the header name cannot be empty".into());
         }
         self.push_undo();
         self.games[self.selected]
@@ -1105,10 +1105,10 @@ impl App {
             engine_config: true,
             fields: vec![
                 ("Ejecutable UCI".into(), self.engine.path.clone()),
-                ("Profundidad (1-64)".into(), self.engine.depth.to_string()),
-                ("Hilos (1-64)".into(), self.engine.threads.to_string()),
+                ("Depth (1-64)".into(), self.engine.depth.to_string()),
+                ("Threads (1-64)".into(), self.engine.threads.to_string()),
                 ("Hash MB (16-4096)".into(), self.engine.hash_mb.to_string()),
-                ("Variantes (1-8)".into(), self.engine.multipv.to_string()),
+                ("Variations (1-8)".into(), self.engine.multipv.to_string()),
             ],
             selected: 0,
             cursor: self.engine.path.len(),
@@ -1116,32 +1116,32 @@ impl App {
     }
 
     fn commit_engine_popup(&mut self) -> Result<(), String> {
-        let popup = self.popup.take().ok_or("configuración no disponible")?;
+        let popup = self.popup.take().ok_or("configuration unavailable")?;
         let value = |index: usize| popup.fields[index].1.trim();
         let path = value(0);
         if path.is_empty() {
-            return Err("indica la ruta o el nombre del ejecutable UCI".into());
+            return Err("enter the UCI executable path or name".into());
         }
         let depth = value(1)
             .parse::<u8>()
             .ok()
             .filter(|n| (1..=64).contains(n))
-            .ok_or("la profundidad debe estar entre 1 y 64")?;
+            .ok_or("depth must be between 1 and 64")?;
         let threads = value(2)
             .parse::<u8>()
             .ok()
             .filter(|n| (1..=64).contains(n))
-            .ok_or("los hilos deben estar entre 1 y 64")?;
+            .ok_or("threads must be between 1 and 64")?;
         let hash_mb = value(3)
             .parse::<u16>()
             .ok()
             .filter(|n| (16..=4096).contains(n))
-            .ok_or("Hash debe estar entre 16 y 4096 MB")?;
+            .ok_or("Hash must be between 16 and 4096 MB")?;
         let multipv = value(4)
             .parse::<u8>()
             .ok()
             .filter(|n| (1..=8).contains(n))
-            .ok_or("las variantes deben estar entre 1 y 8")?;
+            .ok_or("variations must be between 1 and 8")?;
         let config = config::Config {
             engine_path: path.to_owned(),
             engine_depth: depth,
@@ -1150,19 +1150,19 @@ impl App {
             engine_hash_mb: hash_mb,
             engine_multipv: multipv,
         };
-        config::save(&config).map_err(|error| format!("no se guardó la configuración: {error}"))?;
+        config::save(&config).map_err(|error| format!("could not save the configuration: {error}"))?;
         self.engine.stop();
         self.engine.path = config.engine_path;
         self.engine.depth = depth;
         self.engine.threads = threads;
         self.engine.hash_mb = hash_mb;
         self.engine.multipv = multipv;
-        self.message = "Motor UCI y recursos guardados".into();
+        self.message = "UCI engine and resources saved".into();
         Ok(())
     }
 
     fn commit_metadata_popup(&mut self) -> Result<(), String> {
-        let popup = self.popup.take().ok_or("popup no disponible")?;
+        let popup = self.popup.take().ok_or("popup unavailable")?;
         self.push_undo();
         let mut tags = popup
             .fields
@@ -1202,9 +1202,9 @@ impl App {
             );
         }
         self.message = if popup.new_game {
-            "Partida añadida; usa :w para guardar".into()
+            "Game added; use :w for save".into()
         } else {
-            "Cabeceras actualizadas; usa :w para guardar".into()
+            "Headers updated; use :w to save".into()
         };
         Ok(())
     }
@@ -1231,14 +1231,14 @@ impl App {
 
     fn delete_selected_game(&mut self) {
         let Ok(range) = game_range(&self.draft, self.selected) else {
-            self.message = "No se pudo localizar la partida".into();
+            self.message = "Could not locate the game".into();
             return;
         };
         self.push_undo();
         self.draft.replace_range(range, "");
         match self.reload_draft() {
-            Ok(()) => self.message = "Partida eliminada; usa :w para guardar".into(),
-            Err(error) => self.message = format!("No se eliminó: {error}"),
+            Ok(()) => self.message = "Game removed; use :w for save".into(),
+            Err(error) => self.message = format!("Could not delete: {error}"),
         }
     }
 
@@ -1259,7 +1259,7 @@ impl App {
                 Err(error) => self.message = error,
             }
         } else {
-            self.message = "No hay cambios para deshacer".into();
+            self.message = "No changes for undo".into();
         }
     }
 
@@ -1272,7 +1272,7 @@ impl App {
                 Err(error) => self.message = error,
             }
         } else {
-            self.message = "No hay cambios para rehacer".into();
+            self.message = "No changes for redo".into();
         }
     }
 }
@@ -1319,19 +1319,19 @@ fn temporary_file(directory: &Path) -> io::Result<(PathBuf, File)> {
     }
     Err(io::Error::new(
         io::ErrorKind::AlreadyExists,
-        "no se pudo crear el archivo temporal",
+        "could not create the temporary file",
     ))
 }
 
 fn save_draft(app: &mut App) -> Result<(), Box<dyn Error>> {
     if !app.valid {
-        return Err("corrige el PGN antes de guardar".into());
+        return Err("fix the PGN before saving".into());
     }
     if fs::symlink_metadata(&app.path)?.file_type().is_symlink() {
-        return Err("no se puede guardar sobre un enlace simbólico".into());
+        return Err("cannot save over a symbolic link".into());
     }
     if fs::read_to_string(&app.path)? != app.original {
-        return Err("el archivo cambió fuera de pgnix; no se sobrescribió".into());
+        return Err("the file changed outside pgnix; it was not overwritten".into());
     }
     let directory = app
         .path
@@ -1372,7 +1372,7 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
             if let Some(job) = &app.full_analysis {
                 if key.code == KeyCode::Esc {
                     job.canceled.store(true, Ordering::Relaxed);
-                    app.message = "Cancelando análisis…".into();
+                    app.message = "Cancelando analysis…".into();
                 }
                 continue;
             }
@@ -1426,23 +1426,23 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                         match command.trim() {
                             "q!" => return Ok(Action::Quit),
                             "q" if !app.dirty => return Ok(Action::Quit),
-                            "q" => app.message = "Hay cambios sin guardar; usa :w o :q!".into(),
+                            "q" => app.message = "Hay changes sin save; use :w or :q!".into(),
                             "w" | "wq" => match save_draft(app) {
                                 Ok(()) if command.trim() == "wq" => return Ok(Action::Quit),
-                                Ok(()) => app.message = "Archivo guardado".into(),
-                                Err(error) => app.message = format!("No se guardó: {error}"),
+                                Ok(()) => app.message = "File saved".into(),
+                                Err(error) => app.message = format!("Could not save: {error}"),
                             },
                             text if text.starts_with("export ") => {
                                 app.export_selected(text["export ".len()..].trim());
                             }
-                            "posicion borrar" => {
+                            "position delete" => {
                                 app.clear_position_search();
-                                app.message = "Filtro de posición eliminado".into();
+                                app.message = "Filtro of position deleted".into();
                             }
-                            "motor on" => {
+                            "engine on" => {
                                 if app.engine.path.is_empty() {
                                     app.message =
-                                        "Configura primero :motor ruta /ruta/al/motor".into();
+                                        "Configure :engine path /path/to/engine first".into();
                                 } else {
                                     let config = config::Config {
                                         engine_path: app.engine.path.clone(),
@@ -1456,17 +1456,17 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                                         Ok(()) => {
                                             app.engine.enabled = true;
                                             app.engine.stop();
-                                            app.message = "Motor activado y guardado".into();
+                                            app.message = "Engine enabled and saved".into();
                                         }
                                         Err(error) => {
                                             app.message =
-                                                format!("No se guardó la configuración: {error}")
+                                                format!("Could not save la configuration: {error}")
                                         }
                                     }
                                 }
                             }
-                            "motor configurar" => app.open_engine_popup(),
-                            "motor off" => {
+                            "engine configure" => app.open_engine_popup(),
+                            "engine off" => {
                                 let config = config::Config {
                                     engine_path: app.engine.path.clone(),
                                     engine_depth: app.engine.depth,
@@ -1480,18 +1480,18 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                                         app.engine.enabled = false;
                                         app.engine.stop();
                                         app.engine.status = "Desactivado".into();
-                                        app.message = "Motor desactivado y guardado".into();
+                                        app.message = "Engine Disabled and saved".into();
                                     }
                                     Err(error) => {
                                         app.message =
-                                            format!("No se guardó la configuración: {error}")
+                                            format!("Could not save la configuration: {error}")
                                     }
                                 }
                             }
-                            text if text.starts_with("motor ruta ") => {
-                                let path = text["motor ruta ".len()..].trim();
+                            text if text.starts_with("engine path ") => {
+                                let path = text["engine path ".len()..].trim();
                                 if path.is_empty() {
-                                    app.message = "Indica la ruta del ejecutable".into();
+                                    app.message = "Enter the executable path".into();
                                 } else {
                                     let config = config::Config {
                                         engine_path: path.to_owned(),
@@ -1505,17 +1505,17 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                                         Ok(()) => {
                                             app.engine.stop();
                                             app.engine.path = config.engine_path;
-                                            app.message = "Ruta del motor guardada".into();
+                                            app.message = "Ruta of the engine saved".into();
                                         }
                                         Err(error) => {
                                             app.message =
-                                                format!("No se guardó la configuración: {error}")
+                                                format!("Could not save la configuration: {error}")
                                         }
                                     }
                                 }
                             }
-                            text if text.starts_with("motor profundidad ") => {
-                                match text["motor profundidad ".len()..].trim().parse::<u8>() {
+                            text if text.starts_with("engine depth ") => {
+                                match text["engine depth ".len()..].trim().parse::<u8>() {
                                     Ok(depth @ 1..=64) => {
                                         let config = config::Config {
                                             engine_path: app.engine.path.clone(),
@@ -1530,23 +1530,23 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                                                 app.engine.depth = depth;
                                                 app.engine.stop();
                                                 app.message =
-                                                    format!("Profundidad guardada: {depth}");
+                                                    format!("Depth saved: {depth}");
                                             }
                                             Err(error) => {
                                                 app.message = format!(
-                                                    "No se guardó la configuración: {error}"
+                                                    "Could not save the configuration: {error}"
                                                 )
                                             }
                                         }
                                     }
                                     _ => {
                                         app.message =
-                                            "La profundidad debe estar entre 1 y 64".into()
+                                            "Depth debe estar between 1 and 64".into()
                                     }
                                 }
                             }
-                            text if text.starts_with("motor hilos ") => {
-                                match text["motor hilos ".len()..].trim().parse::<u8>() {
+                            text if text.starts_with("engine threads ") => {
+                                match text["engine threads ".len()..].trim().parse::<u8>() {
                                     Ok(threads @ 1..=64) => {
                                         let config = config::Config {
                                             engine_path: app.engine.path.clone(),
@@ -1560,18 +1560,18 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                                             Ok(()) => {
                                                 app.engine.threads = threads;
                                                 app.engine.stop();
-                                                app.message = format!("Hilos del motor: {threads}");
+                                                app.message = format!("Threads of the engine: {threads}");
                                             }
                                             Err(error) => {
-                                                app.message = format!("No se guardó: {error}")
+                                                app.message = format!("Could not save: {error}")
                                             }
                                         }
                                     }
-                                    _ => app.message = "Los hilos deben estar entre 1 y 64".into(),
+                                    _ => app.message = "Threads deben estar between 1 and 64".into(),
                                 }
                             }
-                            text if text.starts_with("motor memoria ") => {
-                                match text["motor memoria ".len()..].trim().parse::<u16>() {
+                            text if text.starts_with("engine memory ") => {
+                                match text["engine memory ".len()..].trim().parse::<u16>() {
                                     Ok(hash_mb @ 16..=4096) => {
                                         let config = config::Config {
                                             engine_path: app.engine.path.clone(),
@@ -1586,21 +1586,21 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                                                 app.engine.hash_mb = hash_mb;
                                                 app.engine.stop();
                                                 app.message =
-                                                    format!("Memoria del motor: {hash_mb} MB");
+                                                    format!("Engine memory: {hash_mb} MB");
                                             }
                                             Err(error) => {
-                                                app.message = format!("No se guardó: {error}")
+                                                app.message = format!("Could not save: {error}")
                                             }
                                         }
                                     }
                                     _ => {
                                         app.message =
-                                            "La memoria debe estar entre 16 y 4096 MB".into()
+                                            "The memory debe estar between 16 and 4096 MB".into()
                                     }
                                 }
                             }
-                            text if text.starts_with("motor variantes ") => {
-                                match text["motor variantes ".len()..].trim().parse::<u8>() {
+                            text if text.starts_with("engine variations ") => {
+                                match text["engine variations ".len()..].trim().parse::<u8>() {
                                     Ok(multipv @ 1..=8) => {
                                         let config = config::Config {
                                             engine_path: app.engine.path.clone(),
@@ -1615,20 +1615,20 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                                                 app.engine.multipv = multipv;
                                                 app.engine.stop();
                                                 app.message = format!(
-                                                    "Líneas candidatas del motor: {multipv}"
+                                                    "Engine candidate lines: {multipv}"
                                                 );
                                             }
                                             Err(error) => {
-                                                app.message = format!("No se guardó: {error}")
+                                                app.message = format!("Could not save: {error}")
                                             }
                                         }
                                     }
                                     _ => {
-                                        app.message = "Las variantes deben estar entre 1 y 8".into()
+                                        app.message = "Variations deben estar between 1 and 8".into()
                                     }
                                 }
                             }
-                            _ => app.message = format!("Comando desconocido: :{command}"),
+                            _ => app.message = format!("Comando unknown: :{command}"),
                         }
                     }
                     _ => {}
@@ -1722,7 +1722,7 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                     KeyCode::Char('y' | 'Y') | KeyCode::Enter => {
                         app.confirm_delete_move = false;
                         match app.delete_move() {
-                            Ok(()) => app.message = "Variante eliminada".into(),
+                            Ok(()) => app.message = "Variante removed".into(),
                             Err(error) => app.message = error,
                         }
                     }
@@ -1734,7 +1734,7 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                 match key.code {
                     KeyCode::Esc | KeyCode::Char('v') => {
                         app.engine_preview = None;
-                        app.message = "Vista previa del motor cerrada".into();
+                        app.message = "Preview of the engine cerrada".into();
                     }
                     KeyCode::Left | KeyCode::Char('h') => {
                         app.engine_preview = Some(ply.saturating_sub(1));
@@ -1814,23 +1814,23 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                     }
                     KeyCode::Enter => {
                         let input = app.input.trim().to_owned();
-                        let result = if input == "/borrar!" {
+                        let result = if input == "/delete!" {
                             app.confirm_delete_move = true;
                             Ok(())
-                        } else if input == "/borrar-comentario" {
+                        } else if input == "/delete-comment" {
                             app.delete_last_comment()
-                        } else if let Some(value) = input.strip_prefix("/editar ") {
+                        } else if let Some(value) = input.strip_prefix("/edit ") {
                             app.edit_move(value.trim())
-                        } else if let Some(value) = input.strip_prefix("/editar-comentario ") {
+                        } else if let Some(value) = input.strip_prefix("/edit-comment ") {
                             app.edit_last_comment(value.trim().to_owned())
-                        } else if let Some(value) = input.strip_prefix("/comentario ") {
+                        } else if let Some(value) = input.strip_prefix("/comment ") {
                             app.add_comment(value.trim().to_owned())
                         } else if let Some(value) = input.strip_prefix("/nag ") {
                             app.add_nag(value.trim())
-                        } else if let Some(value) = input.strip_prefix("/cabecera ") {
+                        } else if let Some(value) = input.strip_prefix("/header ") {
                             app.set_tag(value.trim())
                         } else if input.starts_with('/') {
-                            Err("Comando desconocido: usa /editar, /borrar!, /comentario o /cabecera".into())
+                            Err("Comando unknown: use /edit, /delete!, /comment or /header".into())
                         } else {
                             app.add_move(&input)
                         };
@@ -1891,9 +1891,9 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                     app.sort_mode = (app.sort_mode + 1) % 4;
                     app.sort_filtered();
                     app.message = match app.sort_mode {
-                        1 => "Orden: jugadores".into(),
+                        1 => "Orden: players".into(),
                         2 => "Orden: fecha".into(),
-                        3 => "Orden: resultado".into(),
+                        3 => "Orden: result".into(),
                         _ => "Orden: PGN original".into(),
                     };
                 }
@@ -1904,8 +1904,8 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                     app.metadata_scroll = app.metadata_scroll.saturating_add(1);
                 }
                 KeyCode::Char('s') => match save_draft(app) {
-                    Ok(()) => app.message = "Archivo guardado".into(),
-                    Err(error) => app.message = format!("No se guardó: {error}"),
+                    Ok(()) => app.message = "File saved".into(),
+                    Err(error) => app.message = format!("Could not save: {error}"),
                 },
                 KeyCode::PageDown if app.screen == Screen::Games => app.select_game(10),
                 KeyCode::PageUp if app.screen == Screen::Games => app.select_game(-10),
@@ -1921,14 +1921,14 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                 KeyCode::Char('i') if app.screen == Screen::Game => {
                     app.mode = Mode::Insert;
                     app.message =
-                        "SAN + Enter · flechas navegar · /editar SAN · /borrar! · Esc salir".into();
+                        "SAN + Enter · flechas navegar · /edit SAN · /delete! · Esc exit".into();
                 }
                 KeyCode::Char('c') if app.screen == Screen::Game => {
                     app.mode = Mode::Insert;
-                    app.input = "/comentario ".into();
+                    app.input = "/comment ".into();
                     app.input_cursor = app.input.len();
                     app.message =
-                        "Añade comentario o [%cal]/[%csl] · Enter aplicar · Esc cancelar".into();
+                        "Add a comment or [%cal]/[%csl] · Enter apply · Esc cancel".into();
                 }
                 KeyCode::Char('C') if app.screen == Screen::Game => {
                     app.mode = Mode::Insert;
@@ -1937,22 +1937,22 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                         .last()
                         .cloned();
                     if let Some(previous) = previous {
-                        app.input = format!("/editar-comentario {previous}");
+                        app.input = format!("/edit-comment {previous}");
                         app.input_cursor = app.input.len();
                         app.message =
-                            "Edita el último comentario · Enter aplicar · Esc cancelar".into();
+                            "Edit the last comment · Enter apply · Esc cancel".into();
                     } else {
-                        app.input = "/comentario ".into();
+                        app.input = "/comment ".into();
                         app.input_cursor = app.input.len();
-                        app.message = "No había comentario; escribe uno nuevo".into();
+                        app.message = "There was no comment; write a new one".into();
                     }
                 }
                 KeyCode::Char('r') if app.screen == Screen::Game => {
                     app.flipped = !app.flipped;
                     app.message = if app.flipped {
-                        "Tablero girado · negras abajo".into()
+                        "Tablero girado · Black abajo".into()
                     } else {
-                        "Tablero normal · blancas abajo".into()
+                        "Tablero normal · White abajo".into()
                     };
                 }
                 KeyCode::Char('n') if app.screen == Screen::Game => app.jump_annotation(1),
@@ -1961,7 +1961,7 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                     let index = usize::from(c as u8 - b'1');
                     if app.engine.select_candidate(index) {
                         app.engine_preview = None;
-                        app.message = format!("Línea candidata {} seleccionada", index + 1);
+                        app.message = format!("Candidate line {} selected", index + 1);
                     }
                 }
                 KeyCode::Char('v')
@@ -1969,19 +1969,19 @@ fn tui_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<Action>
                 {
                     app.engine_preview = Some(0);
                     app.message =
-                        "Vista previa motor · ←/→ recorrer · Enter añadir variante · Esc salir"
+                        "Preview engine · ←/→ recorrer · Enter add variation · Esc exit"
                             .into();
                 }
                 KeyCode::Char('q') if !app.dirty => return Ok(Action::Quit),
-                KeyCode::Char('q') => app.message = "Hay cambios sin guardar; usa :w o :q!".into(),
+                KeyCode::Char('q') => app.message = "Hay changes sin save; use :w or :q!".into(),
                 KeyCode::Enter if app.screen == Screen::Games && !app.filtered.is_empty() => {
                     app.screen = Screen::Game;
-                    app.message = "←/→ jugadas · [/] variantes · i editar · Esc volver".into();
+                    app.message = "←/→ moves · [/] variations · i edit · Esc back".into();
                 }
                 KeyCode::Esc if app.screen == Screen::Game => {
                     app.screen = Screen::Games;
                     app.message =
-                        "↑/↓ elegir · Enter abrir · a añadir · e editar · d eliminar · / buscar"
+                        "↑/↓ select · Enter open · a add · e edit · d delete · / search"
                             .into();
                 }
                 KeyCode::Down | KeyCode::Char('j') if app.screen == Screen::Games => {
@@ -2066,11 +2066,11 @@ fn draw(frame: &mut Frame, app: &mut App) {
                 Block::default()
                     .border_style(borders)
                     .title(format!(
-                        " Partidas ({}/{}){} · Enter abrir ",
+                        " Games ({}/{}){} · Enter open ",
                         app.filtered.len(),
                         app.games.len(),
                         if app.position_filter.is_some() {
-                            " · posición"
+                            " · position"
                         } else {
                             ""
                         }
@@ -2169,7 +2169,7 @@ fn draw(frame: &mut Frame, app: &mut App) {
                 .block(
                     Block::default()
                         .border_style(borders)
-                        .title(" Árbol de jugadas · [/] variantes ")
+                        .title(" Move tree · [/] variations ")
                         .borders(Borders::ALL),
                 ),
             tree_area,
@@ -2181,7 +2181,7 @@ fn draw(frame: &mut Frame, app: &mut App) {
                     .wrap(Wrap { trim: false })
                     .block(
                         Block::default()
-                            .title(" Comentarios ")
+                            .title(" Comments ")
                             .borders(Borders::ALL)
                             .border_style(borders),
                     ),
@@ -2228,7 +2228,7 @@ fn draw(frame: &mut Frame, app: &mut App) {
         draw_notice(
             frame,
             frame.area(),
-            "¿Eliminar la partida seleccionada?  y: confirmar · cualquier otra tecla: cancelar",
+            "Delete the selected game?  y: confirm · any other key: cancel",
             theme,
         );
     }
@@ -2236,7 +2236,7 @@ fn draw(frame: &mut Frame, app: &mut App) {
         draw_notice(
             frame,
             frame.area(),
-            "¿Eliminar esta jugada y todas sus continuaciones?  y: confirmar · cualquier otra tecla: cancelar",
+            "¿Eliminar this move and todas sus continuaciones?  and: confirm · any other key: cancel",
             theme,
         );
     }
@@ -2258,13 +2258,13 @@ fn draw(frame: &mut Frame, app: &mut App) {
             Gauge::default()
                 .block(
                     Block::default()
-                        .title(" Analizando partida · Esc cancela ")
+                        .title(" Analyzing game · Esc cancela ")
                         .borders(Borders::ALL)
                         .border_style(Style::default().fg(theme.title)),
                 )
                 .gauge_style(Style::default().fg(theme.status).bg(theme.background))
                 .ratio(ratio.clamp(0.0, 1.0))
-                .label(format!("{} / {} posiciones", job.completed, job.total)),
+                .label(format!("{} / {} positions", job.completed, job.total)),
             progress_area,
         );
     }
@@ -2272,7 +2272,7 @@ fn draw(frame: &mut Frame, app: &mut App) {
         draw_notice(
             frame,
             frame.area(),
-            "Atajos\nLista: ↑/↓ o j/k mover · A analizar partida · M configurar motor · Espacio marcar para exportar · Enter abrir · a añadir · e editar · d eliminar · o ordenar · [/ ] desplazar datos · / buscar\nPartida: PageUp/Down comentarios · p buscar posición · b aperturas · x revisar errores · ←/→ jugadas · [/] variantes · 1-8 motor · v PV · n/N anotaciones · g/G inicio/final · r girar · i editar · c/C comentarios\nGlobal: :w guardar · :q salir · :q! descartar · u deshacer · U rehacer · ? cerrar ayuda",
+            "Help\nList: ↑/↓ or j/k move · A analyze game · M configure engine · Space mark for export · Enter open · a add · e edit · d delete · o sort · [/ ] scroll data · / search\nGame: PageUp/Down comments · p search position · b openings · x review errors · ←/→ moves · [/] variations · 1-8 engine · v PV · n/N annotations · g/G start/end · r rotate · i edit · c/C comments\nGlobal: :w save · :q exit · :q! discard · u undo · U redo · ? close help",
             theme,
         );
     }
@@ -2290,7 +2290,7 @@ fn draw_opening_explorer(frame: &mut Frame, area: Rect, explorer: &OpeningExplor
         width,
         height,
     };
-    let mut lines = vec![Line::from("Jugada   Partidas   Blancas   Tablas   Negras")];
+    let mut lines = vec![Line::from("Move   Games   Blancas   Tablas   Negras")];
     for (index, row) in explorer.rows.iter().enumerate() {
         let scored = row.white_wins + row.draws + row.black_wins;
         let pct = |value: usize| match (value * 100).checked_div(scored) {
@@ -2312,7 +2312,7 @@ fn draw_opening_explorer(frame: &mut Frame, area: Rect, explorer: &OpeningExplor
         )));
     }
     if explorer.rows.is_empty() {
-        lines.push(Line::from("No hay partidas que contengan esta posición."));
+        lines.push(Line::from("No games that contengan this position."));
     }
     frame.render_widget(Clear, popup);
     frame.render_widget(
@@ -2320,7 +2320,7 @@ fn draw_opening_explorer(frame: &mut Frame, area: Rect, explorer: &OpeningExplor
             .style(Style::default().fg(theme.foreground))
             .block(
                 Block::default()
-                    .title(" Explorador de aperturas · ↑/↓ elegir · Enter jugar · Esc cerrar ")
+                    .title(" Explorador of openings · ↑/↓ select · Enter jugar · Esc cerrar ")
                     .borders(Borders::ALL)
                     .border_style(Style::default().fg(theme.title)),
             ),
@@ -2341,7 +2341,7 @@ fn draw_notice(frame: &mut Frame, area: Rect, text: &str, theme: &Theme) {
     frame.render_widget(
         Paragraph::new(text).wrap(Wrap { trim: true }).block(
             Block::default()
-                .title(" Confirmación / ayuda ")
+                .title(" Confirmation / help ")
                 .borders(Borders::ALL)
                 .border_style(Style::default().fg(theme.title)),
         ),
@@ -2389,11 +2389,11 @@ fn draw_metadata_popup(frame: &mut Frame, area: Rect, popup: &MetadataPopup, the
             .block(
                 Block::default()
                     .title(if popup.engine_config {
-                        " Configurar motor de análisis "
+                        " Configure analysis engine "
                     } else if popup.new_game {
-                        " Nueva partida "
+                        " Nueva game "
                     } else {
-                        " Editar cabeceras "
+                        " Edit headers "
                     })
                     .border_style(Style::default().fg(theme.title))
                     .borders(Borders::ALL),
@@ -2481,7 +2481,7 @@ fn draw_game_metadata(frame: &mut Frame, area: Rect, game: &Game, scroll: u16, t
             .wrap(Wrap { trim: false })
             .block(
                 Block::default()
-                    .title(" Vista previa · información PGN ")
+                    .title(" Preview · information PGN ")
                     .border_style(Style::default().fg(theme.border))
                     .borders(Borders::ALL),
             ),

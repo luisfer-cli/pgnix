@@ -175,7 +175,7 @@ pgnix search games.pgn 'eco:C42 elo:2600+ result:1-0'
 pgnix search games.pgn 'opening:Sicilian blackelo:2500+'
 ```
 
-Common aliases are accepted: `blancas`, `negras`, `evento`, `lugar`, `fecha`, `resultado`, `ronda`, and `apertura`; `elo_blancas` and `elo_negras` can be used for player-specific Elo.
+Common aliases are accepted: `blancas`, `negras`, `evento`, `lugar`, `fecha`, `resultado`, `ronda`, and `opening`; `elo_blancas` and `elo_negras` can be used for player-specific Elo.
 
 ## Interactive TUI
 
@@ -202,7 +202,7 @@ Common aliases are accepted: `blancas`, `negras`, `evento`, `lugar`, `fecha`, `r
 | `s` | Save |
 | `?` | Show key help |
 
-In the header editor, use `Tab` or arrow keys to move between fields, `Enter` to confirm, and `Esc` to cancel. `:export PATH.pgn` writes marked games, or the selected game if none are marked, to a new file. `:motor configurar` opens engine setup. `:posicion borrar` clears a position filter.
+In the header editor, use `Tab` or arrow keys to move between fields, `Enter` to confirm, and `Esc` to cancel. `:export PATH.pgn` writes marked games, or the selected game if none are marked, to a new file. `:engine configure` opens engine setup. `:position delete` clears a position filter.
 
 ### Game board and move tree
 
@@ -223,11 +223,11 @@ In INSERT mode:
 
 - Type a SAN move (`e4`, `Nf3`, `O-O`) and press `Enter` to add/select a continuation.
 - With an empty input, arrows navigate moves and variations.
-- `/comentario TEXT` adds a comment; `/cabecera NAME=VALUE` changes a PGN header.
+- `/comment TEXT` adds a comment; `/header NAME=VALUE` changes a PGN header.
 - `/nag !`, `/nag ?`, `/nag !!`, `/nag ??`, `/nag !?`, and `/nag ?!` add standard move annotations.
-- `/borrar-comentario` removes the current comment.
-- `/editar SAN` changes a selected move only when it has no continuations.
-- `/borrar!` deletes the selected move and all of its continuations; confirm with `Enter`.
+- `/delete-comment` removes the current comment.
+- `/edit SAN` changes a selected move only when it has no continuations.
+- `/delete!` deletes the selected move and all of its continuations; confirm with `Enter`.
 - `Esc` returns to NORMAL mode. Save changes using `:w`.
 
 The editor validates new moves against the current position. `:w` saves, `:wq` saves and quits, `:q` quits only if there are no unsaved changes, and `:q!` discards the current draft.
@@ -242,14 +242,14 @@ After analysis, select candidate lines with `1`–`8`; use `v` to browse a candi
 
 Install a UCI-compatible engine separately, then configure its executable path or command name (if available on `PATH`) in the TUI. PGNIX does not download, bundle, or verify third-party engine binaries; only run software you trust.
 
-The engine setup form (`M`) and `:motor` commands support:
+The engine setup form (`M`) and `:engine` commands support:
 
-- Executable path (`:motor ruta PATH`)
-- Search depth (`:motor profundidad N`, 1–64)
-- Enable/disable live analysis (`:motor on`, `:motor off`)
-- Threads (`:motor hilos N`, 1–64)
-- Hash memory in MB (`:motor memoria N`, 16–4096)
-- Number of candidate lines (`:motor variantes N`, 1–8)
+- Executable path (`:engine path PATH`)
+- Search depth (`:engine depth N`, 1–64)
+- Enable/disable live analysis (`:engine on`, `:engine off`)
+- Threads (`:engine threads N`, 1–64)
+- Hash memory in MB (`:engine memory N`, 16–4096)
+- Number of candidate lines (`:engine variations N`, 1–8)
 
 Live analysis is disabled by default. Settings persist in `config.conf`. The standalone `analyze` CLI command uses the same configured depth, threads, hash size, and engine path as defaults; explicit flags override these values.
 

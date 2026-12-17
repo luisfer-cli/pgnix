@@ -42,7 +42,7 @@ pub(crate) fn config_base() -> Option<PathBuf> {
 
 fn config_path() -> Result<PathBuf, Box<dyn Error>> {
     Ok(config_base()
-        .ok_or("no se pudo determinar el directorio de configuración")?
+        .ok_or("could not determine the configuration directory")?
         .join("pgnix")
         .join("config.conf"))
 }
@@ -56,7 +56,7 @@ fn parse_config(text: &str) -> Result<Config, String> {
         }
         let (key, value) = line
             .split_once('=')
-            .ok_or_else(|| format!("línea {}: se esperaba clave=valor", index + 1))?;
+            .ok_or_else(|| format!("line {}:  expected clave=valor", index + 1))?;
         let value = value.trim();
         match key.trim() {
             "engine_path" => config.engine_path = value.to_owned(),
@@ -66,7 +66,7 @@ fn parse_config(text: &str) -> Result<Config, String> {
                     .ok()
                     .filter(|n| (1..=64).contains(n))
                     .ok_or_else(|| {
-                        format!("línea {}: engine_depth debe estar entre 1 y 64", index + 1)
+                        format!("line {}: engine_depth must be between 1 and 64", index + 1)
                     })?;
             }
             "engine_enabled" => {
@@ -75,7 +75,7 @@ fn parse_config(text: &str) -> Result<Config, String> {
                     "false" => false,
                     _ => {
                         return Err(format!(
-                            "línea {}: engine_enabled debe ser true o false",
+                            "line {}: engine_enabled must be true or false",
                             index + 1
                         ));
                     }
@@ -88,7 +88,7 @@ fn parse_config(text: &str) -> Result<Config, String> {
                     .filter(|value| (1..=64).contains(value))
                     .ok_or_else(|| {
                         format!(
-                            "línea {}: engine_threads debe estar entre 1 y 64",
+                            "line {}: engine_threads must be between 1 and 64",
                             index + 1
                         )
                     })?;
@@ -100,7 +100,7 @@ fn parse_config(text: &str) -> Result<Config, String> {
                     .filter(|value| (16..=4096).contains(value))
                     .ok_or_else(|| {
                         format!(
-                            "línea {}: engine_hash_mb debe estar entre 16 y 4096",
+                            "line {}: engine_hash_mb must be between 16 and 4096",
                             index + 1
                         )
                     })?;
@@ -111,7 +111,7 @@ fn parse_config(text: &str) -> Result<Config, String> {
                     .ok()
                     .filter(|value| (1..=8).contains(value))
                     .ok_or_else(|| {
-                        format!("línea {}: engine_multipv debe estar entre 1 y 8", index + 1)
+                        format!("line {}: engine_multipv must be between 1 and 8", index + 1)
                     })?;
             }
             _ => {}
@@ -143,13 +143,13 @@ pub(crate) fn save(config: &Config) -> Result<(), Box<dyn Error>> {
 
 fn save_to(path: &Path, config: &Config) -> Result<(), Box<dyn Error>> {
     if config.engine_path.contains(['\n', '\r']) {
-        return Err("la ruta del motor no puede contener saltos de línea".into());
+        return Err("the engine path cannot contain line breaks".into());
     }
-    let directory = path.parent().ok_or("ruta de configuración inválida")?;
+    let directory = path.parent().ok_or("path of configuration invalid")?;
     fs::create_dir_all(directory)?;
     let previous = match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_symlink() => {
-            return Err("la configuración no puede ser un enlace simbólico".into());
+            return Err("the configuration cannot be a symbolic link".into());
         }
         Ok(_) => {
             let text = fs::read_to_string(path)?;
@@ -238,7 +238,7 @@ mod tests {
 
     #[test]
     fn validates_configuration_and_defaults() {
-        assert_eq!(parse_config("# vacío").unwrap(), Config::default());
+        assert_eq!(parse_config("# empty").unwrap(), Config::default());
         assert!(parse_config("engine_depth=0").is_err());
         assert!(parse_config("engine_depth=65").is_err());
         assert!(parse_config("engine_depth=no").is_err());
@@ -247,6 +247,6 @@ mod tests {
         assert!(parse_config("engine_threads=0").is_err());
         assert!(parse_config("engine_hash_mb=8").is_err());
         assert!(parse_config("engine_multipv=9").is_err());
-        assert!(parse_config("línea inválida").is_err());
+        assert!(parse_config("line invalid").is_err());
     }
 }

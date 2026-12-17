@@ -126,8 +126,8 @@ fn engine_preview_advances_without_changing_the_game_tree() {
 fn comment_panel_omits_board_directives_and_keeps_prose() {
     assert_eq!(visible_comment("[%cal Ge2e4]"), None);
     assert_eq!(
-        visible_comment("Buena jugada [%cal Ge2e4]"),
-        Some("Buena jugada".into())
+        visible_comment("Buena move [%cal Ge2e4]"),
+        Some("Buena move".into())
     );
     assert_eq!(visible_comment("[%csl Ra1] [%cal Gc1c2]"), None);
     assert_eq!(visible_comment("idea [%eval 0.42,12]"), Some("idea".into()));
@@ -137,11 +137,11 @@ fn comment_panel_omits_board_directives_and_keeps_prose() {
 fn eval_directive_is_formatted_for_the_interface() {
     assert_eq!(
         evaluation_comment(&["idea [%eval 0.42,12]".into()]).as_deref(),
-        Some("Evaluación: 0.42 · profundidad 12")
+        Some("Evaluation: 0.42 · depth 12")
     );
     assert_eq!(
         evaluation_comment(&["[%eval #-3]".into()]).as_deref(),
-        Some("Evaluación: #-3")
+        Some("Evaluation: #-3")
     );
 }
 
@@ -370,7 +370,7 @@ fn classifies_inaccuracies_mistakes_and_blunders_from_white_pov_evals() {
     let errors = classify_analysis_errors(&game);
     assert_eq!(
         errors.iter().map(|error| error.kind).collect::<Vec<_>>(),
-        ["Imprecisión", "Error", "Error grave"]
+        ["Inaccuracy", "Error", "Blunder"]
     );
     game.nodes[4].comments = vec!["[%eval -1.20,14]".into()];
     assert_eq!(classify_analysis_errors(&game).len(), 2);
@@ -392,7 +392,7 @@ fn exports_marked_games_without_overwriting_existing_files() {
     let exported = fs::read_to_string(&path).unwrap();
     assert_eq!(parse_games(Cursor::new(&exported)).unwrap().len(), 2);
     app.export_selected(path.to_str().unwrap());
-    assert!(app.message.contains("No se exportó"));
+    assert!(app.message.contains("Export failed"));
     fs::remove_file(path).unwrap();
 }
 
@@ -408,7 +408,7 @@ fn theme_parses_defaults_and_rejects_invalid_values() {
         UiColor::Reset
     );
     assert!(Theme::parse("foreground=256").is_err());
-    assert!(Theme::parse("desconocido=1").is_err());
+    assert!(Theme::parse("unknown=1").is_err());
     assert!(Theme::parse("foreground").is_err());
 }
 
@@ -625,7 +625,7 @@ fn parses_standard_arrow_and_square_comment_annotations() {
 
 #[test]
 fn parses_nested_variations_without_changing_main_line() {
-    let pgn = b"[Result \"*\"]\n\n1. e4 {principal} (1. d4 {variante} d5 (1... Nf6)) e5 *";
+    let pgn = b"[Result \"*\"]\n\n1. e4 {principal} (1. d4 {variation} d5 (1... Nf6)) e5 *";
     let game = parse_games(Cursor::new(pgn)).unwrap().remove(0);
     assert_eq!(game.moves, ["e4", "e5"]);
     let root = &game.nodes[0];
@@ -634,7 +634,7 @@ fn parses_nested_variations_without_changing_main_line() {
     let alternative = &game.nodes[root.children[1]];
     assert_eq!(first.san.as_deref(), Some("e4"));
     assert_eq!(alternative.san.as_deref(), Some("d4"));
-    assert_eq!(alternative.comments, ["variante"]);
+    assert_eq!(alternative.comments, ["variation"]);
     assert_eq!(alternative.children.len(), 2);
     assert_eq!(
         game.nodes[alternative.children[1]].san.as_deref(),
@@ -650,7 +650,7 @@ fn save_preserves_variations_and_rejects_external_changes() {
     drop(file);
     let games = parse_games(Cursor::new(original.as_bytes())).unwrap();
     let mut app = App::new(games, path.clone(), original.into());
-    let draft = "[White \"A\"]\n[Black \"B\"]\n[Result \"*\"]\n\n1. e4 {comentario [%cal Ge2e4]} (1. d4 d5) e5 *\n";
+    let draft = "[White \"A\"]\n[Black \"B\"]\n[Result \"*\"]\n\n1. e4 {comment [%cal Ge2e4]} (1. d4 d5) e5 *\n";
     app.draft = draft.into();
     app.dirty = true;
     save_draft(&mut app).unwrap();

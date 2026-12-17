@@ -55,11 +55,11 @@ impl Theme {
             }
             let (key, value) = line
                 .split_once('=')
-                .ok_or_else(|| format!("línea {}: se esperaba clave=valor", index + 1))?;
+                .ok_or_else(|| format!("line {}:  expected clave=valor", index + 1))?;
             let value = value.trim();
             let invalid = || {
                 format!(
-                    "línea {}: usa un índice ANSI de 0 a 255, #RRGGBB, default o transparent",
+                    "line {}: use an ANSI index from 0 to 255, #RRGGBB, default, or transparent",
                     index + 1
                 )
             };
@@ -91,11 +91,7 @@ impl Theme {
                 "annotation_yellow" => &mut theme.annotation_yellow,
                 "annotation_blue" => &mut theme.annotation_blue,
                 _ => {
-                    return Err(format!(
-                        "línea {}: color desconocido: {}",
-                        index + 1,
-                        key.trim()
-                    ));
+                    return Err(format!("line {}: color unknown: {}", index + 1, key.trim()));
                 }
             };
             *target = color;

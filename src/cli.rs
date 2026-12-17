@@ -7,28 +7,28 @@ use std::{
     path::Path,
 };
 
-use shakmaty::{CastlingMode, Chess, EnPassantMode, fen::Fen};
+use shakmaty::{fen::Fen, CastlingMode, Chess, EnPassantMode};
 
-use crate::{Game, full_analysis, game::parse_games, load_games};
+use crate::{full_analysis, game::parse_games, load_games, Game};
 
 fn print_usage() {
     eprintln!(
-        "pgnix — explorador de bases PGN
+        "pgnix — explorador of bases PGN
 
 USO:
-  pgnix <archivo.pgn> | tui <archivo.pgn>
-  pgnix list <archivo.pgn|-> [filtros...] [--format text|csv|json]
-  pgnix search <archivo.pgn|-> <filtros...> [--format text|csv|json]
-  pgnix show <archivo.pgn|-> <partida>
-  pgnix inspect <archivo.pgn|-> <partida> <ply>
-  pgnix validate <archivo.pgn|->
-  pgnix convert <archivo.pgn|-> --to pgn|csv|json --output archivo|-
-  pgnix find-position <archivo.pgn|-> (--fen FEN | --game N --ply N)
-  pgnix openings <archivo.pgn|-> (--fen FEN | --game N --ply N)
-  pgnix analyze <archivo.pgn|-> [--engine UCI] [--depth N] [--threads N] [--hash MB] [--output archivo|-]
-  pgnix stats <archivo.pgn|-> [--by player|opening|year]
-  pgnix export <archivo.pgn|-> [filtros...] --output archivo|-
-  pgnix dedupe <archivo.pgn|-> [--dry-run] [--output archivo|-]
+  pgnix <file.pgn> | tui <file.pgn>
+  pgnix list <file.pgn|-> [filters...] [--format text|csv|json]
+  pgnix search <file.pgn|-> <filters...> [--format text|csv|json]
+  pgnix show <file.pgn|-> <game>
+  pgnix inspect <file.pgn|-> <game> <ply>
+  pgnix validate <file.pgn|->
+  pgnix convert <file.pgn|-> --to pgn|csv|json --output file|-
+  pgnix find-position <file.pgn|-> (--fen FEN | --game N --ply N)
+  pgnix openings <file.pgn|-> (--fen FEN | --game N --ply N)
+  pgnix analyze <file.pgn|-> [--engine UCI] [--depth N] [--threads N] [--hash MB] [--output file|-]
+  pgnix stats <file.pgn|-> [--by player|opening|year]
+  pgnix export <file.pgn|-> [filters...] --output file|-
+  pgnix dedupe <file.pgn|-> [--dry-run] [--output file|-]
   pgnix --help"
     );
 }
@@ -58,7 +58,7 @@ pub(crate) fn run() -> Result<(), Box<dyn Error>> {
         "dedupe" => dedupe_command(&args[1..]),
         _ => {
             print_usage();
-            Err(format!("uso no válido para '{}'", args[0]).into())
+            Err(format!("uso no valid for '{}'", args[0]).into())
         }
     }
 }
@@ -76,15 +76,13 @@ fn get_game<'a>(games: &'a [Game], number: &str) -> Result<&'a Game, Box<dyn Err
     let index = number
         .parse::<usize>()?
         .checked_sub(1)
-        .ok_or("el número de partida comienza en 1")?;
-    games
-        .get(index)
-        .ok_or_else(|| "partida fuera de rango".into())
+        .ok_or("game numbers start at 1")?;
+    games.get(index).ok_or_else(|| "game out of range".into())
 }
 
 fn list_command(args: &[String]) -> Result<(), Box<dyn Error>> {
     if args.is_empty() {
-        return Err("indica un archivo PGN o '-' para stdin".into());
+        return Err("enter a file PGN or '-' for stdin".into());
     }
     let games = read_games(&args[0])?;
     let (format, filters) = format_and_filters(&args[1..])?;
@@ -106,14 +104,14 @@ fn format_and_filters(args: &[String]) -> Result<(&str, Vec<String>), Box<dyn Er
         if args[index] == "--format" {
             format = args
                 .get(index + 1)
-                .ok_or("--format requiere text, csv o json")?;
+                .ok_or("--format requires text, csv or json")?;
             if !matches!(format, "text" | "csv" | "json") {
-                return Err("formato no válido: usa text, csv o json".into());
+                return Err("formato no valid: use text, csv or json".into());
             }
             index += 2;
         } else if args[index] == "--output" {
             if index + 1 >= args.len() {
-                return Err("--output requiere un destino".into());
+                return Err("--output requires a destination".into());
             }
             index += 2;
         } else {
@@ -166,18 +164,16 @@ fn print_game_rows(games: &[(usize, &Game)], format: &str) {
 
 fn validate_command(source: &str) -> Result<(), Box<dyn Error>> {
     let games = read_games(source)?;
-    println!("PGN válido: {} partidas", games.len());
+    println!("PGN valid: {} games", games.len());
     Ok(())
 }
 
 fn convert_command(args: &[String]) -> Result<(), Box<dyn Error>> {
-    let source = args
-        .first()
-        .ok_or("indica un archivo PGN o '-' para stdin")?;
+    let source = args.first().ok_or("enter a file PGN or '-' for stdin")?;
     let games = read_games(source)?;
-    let format = option_value(&args[1..], "--to")?.ok_or("--to requiere pgn, csv o json")?;
+    let format = option_value(&args[1..], "--to")?.ok_or("--to requires pgn, csv or json")?;
     let destination =
-        option_value(&args[1..], "--output")?.ok_or("convert requiere --output archivo|-")?;
+        option_value(&args[1..], "--output")?.ok_or("convert requires --output file|-")?;
     let output = match format {
         "pgn" => games.iter().map(Game::pgn).collect::<Vec<_>>().join("\n"),
         "csv" => {
@@ -216,14 +212,14 @@ fn convert_command(args: &[String]) -> Result<(), Box<dyn Error>> {
                 .join(",\n");
             format!("[\n{records}\n]\n")
         }
-        _ => return Err("--to admite pgn, csv o json".into()),
+        _ => return Err("--to admite pgn, csv or json".into()),
     };
     write_output(destination, output.as_bytes())
 }
 
 fn position_command(command: &str, args: &[String]) -> Result<(), Box<dyn Error>> {
     if args.is_empty() {
-        return Err("indica un archivo PGN o '-' para stdin".into());
+        return Err("enter a file PGN or '-' for stdin".into());
     }
     let games = read_games(&args[0])?;
     let position = parse_position(&games, &args[1..])?;
@@ -247,7 +243,7 @@ fn position_command(command: &str, args: &[String]) -> Result<(), Box<dyn Error>
                     println!("{:>5}  {}  [ply: {plies}]", index + 1, game.title());
                 }
             }
-            eprintln!("{found} partidas alcanzan la posición");
+            eprintln!("{found} games reach the position");
         }
         "openings" => print_opening_stats(&games, &position),
         _ => unreachable!(),
@@ -259,16 +255,16 @@ fn parse_position(games: &[Game], args: &[String]) -> Result<Chess, Box<dyn Erro
     if let Some(index) = args.iter().position(|arg| arg == "--fen") {
         let fen = args
             .get(index + 1)
-            .ok_or("--fen requiere un FEN entre comillas")?;
+            .ok_or("--fen requires a FEN in quotes")?;
         return Fen::from_ascii(fen.as_bytes())?
             .into_position(CastlingMode::Standard)
             .map_err(Into::into);
     }
     let game_index = option_value(args, "--game")?
-        .ok_or("indica --fen FEN o --game N --ply N")?
+        .ok_or("enter --fen FEN or --game N --ply N")?
         .parse::<usize>()?
         .checked_sub(1)
-        .ok_or("el número de partida comienza en 1")?;
+        .ok_or("game numbers start at 1")?;
     let ply = option_value(args, "--ply")?
         .unwrap_or("0")
         .parse::<usize>()?;
@@ -276,7 +272,7 @@ fn parse_position(games: &[Game], args: &[String]) -> Result<Chess, Box<dyn Erro
         .get(game_index)
         .and_then(|game| game.positions.get(ply))
         .cloned()
-        .ok_or_else(|| "partida o ply fuera de rango".into())
+        .ok_or_else(|| "game or ply out of range".into())
 }
 
 fn print_opening_stats(games: &[Game], position: &Chess) {
@@ -312,7 +308,7 @@ fn print_opening_stats(games: &[Game], position: &Chess) {
             }
         }
     }
-    println!("Jugada  Partidas  Blancas  Tablas  Negras");
+    println!("Move  Games  Blancas  Tablas  Negras");
     for (san, row) in rows {
         let scored = row.wins + row.draws + row.losses;
         let percent = |value: usize| {
@@ -331,14 +327,12 @@ fn print_opening_stats(games: &[Game], position: &Chess) {
 }
 
 fn analyze_command(args: &[String]) -> Result<(), Box<dyn Error>> {
-    let source = args
-        .first()
-        .ok_or("indica un archivo PGN o '-' para stdin")?;
+    let source = args.first().ok_or("enter a file PGN or '-' for stdin")?;
     let mut games = read_games(source)?;
     let defaults = crate::config::load()?;
     let engine = option_value(args, "--engine")?.unwrap_or(&defaults.engine_path);
     if engine.is_empty() {
-        return Err("indica --engine UCI o configura el motor en la TUI".into());
+        return Err("enter --engine UCI or configure the engine in the TUI".into());
     }
     let depth = parse_bounded(
         option_value(args, "--depth")?,
@@ -364,7 +358,7 @@ fn analyze_command(args: &[String]) -> Result<(), Box<dyn Error>> {
     let game_count = games.len();
     for (index, game) in games.iter_mut().enumerate() {
         eprintln!(
-            "Analizando partida {}/{}: {}",
+            "Analyzing game {}/{}: {}",
             index + 1,
             game_count,
             game.title()
@@ -376,10 +370,10 @@ fn analyze_command(args: &[String]) -> Result<(), Box<dyn Error>> {
             threads,
             hash_mb,
             |completed, total| {
-                eprintln!("  posición {completed}/{total}");
+                eprintln!("  position {completed}/{total}");
             },
         )
-        .map_err(|error| format!("partida {}: {error}", index + 1))?;
+        .map_err(|error| format!("game {}: {error}", index + 1))?;
         crate::apply_game_evaluations(game, evaluations);
     }
     let output = games.iter().map(Game::pgn).collect::<Vec<_>>().join("\n");
@@ -390,9 +384,7 @@ fn analyze_command(args: &[String]) -> Result<(), Box<dyn Error>> {
 }
 
 fn stats_command(args: &[String]) -> Result<(), Box<dyn Error>> {
-    let source = args
-        .first()
-        .ok_or("indica un archivo PGN o '-' para stdin")?;
+    let source = args.first().ok_or("enter a file PGN or '-' for stdin")?;
     let games = read_games(source)?;
     let group = option_value(&args[1..], "--by")?.unwrap_or("player");
     let mut rows = BTreeMap::<String, (usize, usize, usize, usize)>::new();
@@ -401,7 +393,7 @@ fn stats_command(args: &[String]) -> Result<(), Box<dyn Error>> {
             "player" => continue,
             "opening" => format!("{} {}", game.tag("ECO"), game.tag("Opening")),
             "year" => game.tag("Date").split('.').next().unwrap_or("?").to_owned(),
-            _ => return Err("--by admite player, opening o year".into()),
+            _ => return Err("--by admite player, opening or year".into()),
         };
         let row = rows.entry(key).or_default();
         row.0 += 1;
@@ -436,7 +428,7 @@ fn stats_command(args: &[String]) -> Result<(), Box<dyn Error>> {
             }
         }
     }
-    println!("Grupo\tPartidas\tVictorias\tTablas\tDerrotas");
+    println!("Group\tPartidas\tVictorias\tTablas\tDerrotas");
     for (key, (played, wins, draws, losses)) in rows {
         println!("{key}\t{played}\t{wins}\t{draws}\t{losses}");
     }
@@ -444,12 +436,10 @@ fn stats_command(args: &[String]) -> Result<(), Box<dyn Error>> {
 }
 
 fn export_command(args: &[String]) -> Result<(), Box<dyn Error>> {
-    let source = args
-        .first()
-        .ok_or("indica un archivo PGN o '-' para stdin")?;
+    let source = args.first().ok_or("enter a file PGN or '-' for stdin")?;
     let games = read_games(source)?;
     let output_path =
-        option_value(&args[1..], "--output")?.ok_or("export requiere --output archivo.pgn|-")?;
+        option_value(&args[1..], "--output")?.ok_or("export requires --output file.pgn|-")?;
     let (_, filters) = format_and_filters(&args[1..])?;
     let query = filters.join(" ");
     let output = games
@@ -462,13 +452,11 @@ fn export_command(args: &[String]) -> Result<(), Box<dyn Error>> {
 }
 
 fn dedupe_command(args: &[String]) -> Result<(), Box<dyn Error>> {
-    let source = args
-        .first()
-        .ok_or("indica un archivo PGN o '-' para stdin")?;
+    let source = args.first().ok_or("enter a file PGN or '-' for stdin")?;
     let dry_run = args.iter().any(|arg| arg == "--dry-run");
     let output_path = option_value(&args[1..], "--output")?;
     if !dry_run && output_path.is_none() {
-        return Err("dedupe requiere --output archivo|- o --dry-run".into());
+        return Err("dedupe requires --output file|- or --dry-run".into());
     }
     let games = read_games(source)?;
     let mut seen = BTreeSet::new();
@@ -492,14 +480,14 @@ fn dedupe_command(args: &[String]) -> Result<(), Box<dyn Error>> {
     let removed = total.saturating_sub(kept.len());
     if dry_run {
         println!(
-            "Vista previa: {} partidas únicas; {} duplicadas (no se modificó ningún archivo)",
+            "Preview: {} games unique; {} duplicates (no file was modified)",
             kept.len(),
             removed
         );
         return Ok(());
     }
     eprintln!(
-        "Conservadas {} partidas; eliminadas {} duplicadas",
+        "Conservadas {} games; removed {} duplicates",
         kept.len(),
         removed
     );
@@ -514,15 +502,15 @@ fn inspect_command(args: &[String]) -> Result<(), Box<dyn Error>> {
     let position = game
         .positions
         .get(ply)
-        .ok_or("ply fuera de rango; la posición inicial es ply 0")?;
+        .ok_or("ply out of range; the initial position is ply 0")?;
     let fen = Fen::from_position(position, EnPassantMode::Legal);
     println!("{}\nply: {ply}\nFEN: {fen}", game.title());
     if ply > 0 {
-        println!("Jugada: {}", game.moves[ply - 1]);
+        println!("Move: {}", game.moves[ply - 1]);
     }
     if let Some(node) = mainline_node(game, ply) {
         for comment in &node.comments {
-            println!("Comentario: {comment}");
+            println!("Comment: {comment}");
         }
         if !node.nags.is_empty() {
             println!(
@@ -552,7 +540,7 @@ fn option_value<'a>(args: &'a [String], option: &str) -> Result<Option<&'a str>,
     };
     args.get(index + 1)
         .map(|value| Some(value.as_str()))
-        .ok_or_else(|| format!("{option} requiere un valor").into())
+        .ok_or_else(|| format!("{option} requires a valor").into())
 }
 
 fn parse_bounded<T>(
@@ -569,7 +557,7 @@ where
 {
     let value = value.map(str::parse).transpose()?.unwrap_or(default);
     if value < minimum || value > maximum {
-        return Err(format!("{label} debe estar entre {minimum} y {maximum}").into());
+        return Err(format!("{label} debe estar between {minimum} and {maximum}").into());
     }
     Ok(value)
 }
